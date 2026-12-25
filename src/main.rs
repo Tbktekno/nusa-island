@@ -45,6 +45,8 @@ struct App {
     last: Instant,
     toast: f64,
     error: f64,
+    spotify_error: f64,
+    launch_until: f64,
     shape: i32,
     region: P,
     origin: (i32, i32),
@@ -194,8 +196,14 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         wave(c, a, 95., 24., 0.85, k);
         let title = if a.notice() {
             &a.notes[0].1
+        } else if a.spotify_error > a.now() {
+            "Spotify gagal"
+        } else if a.launch_until > a.now() && !m.playing {
+            "Membuka…"
+        } else if m.title.is_empty() && !m.playing {
+            "Buka Spotify"
         } else if m.title.is_empty() {
-            "Nusa"
+            "Memutar"
         } else {
             &m.title
         };
@@ -234,10 +242,18 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             "Bold 18",
             WHITE
         );
-        let sub = if a.error > a.now() {
+        let sub = if a.spotify_error > a.now() {
+            "Spotify gagal dibuka. Periksa instalasinya.".into()
+        } else if a.launch_until > a.now() && !m.playing {
+            "Membuka Spotify…".into()
+        } else if a.error > a.now() {
             "Periksa pemutar atau audio".into()
-        } else if name.is_empty() {
-            "Buka Spotify atau pemutar musik".into()
+        } else if !m.playing {
+            if m.artist.is_empty() {
+                "Klik untuk membuka Spotify".into()
+            } else {
+                format!("{}  ·  Klik untuk membuka Spotify", m.artist)
+            }
         } else if m.artist.is_empty() {
             name.to_uppercase()
         } else {
@@ -375,6 +391,14 @@ unsafe extern "C" fn scroll(_: P, e: P, d: P) -> i32 {
     }
     1
 }
+fn spotify_hit(open: bool, playing: bool, notice: bool, tab: usize, x: f64, y: f64) -> bool {
+    !playing
+        && if open {
+            tab == 0 && (40. ..560.).contains(&x) && (44. ..111.).contains(&y)
+        } else {
+            !notice && (229. ..338.).contains(&x) && (7. ..41.).contains(&y)
+        }
+}
 unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     let a = &mut *(d as *mut App);
     let (mut x, mut y, mut b) = (0., 0., 0);
@@ -392,6 +416,15 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         return 1;
     }
     if (sy - y).abs() > 10. || (sx - x).abs() > 10. {
+        return 1;
+    }
+    if spotify_hit(a.open, a.m.playing, a.notice(), a.tab, x, y) && (!a.open || a.slide < 0.02) {
+        if a.now() >= a.launch_until {
+            a.launch_until = a.now() + 2.;
+            a.spotify_error = 0.;
+            launch_spotify(a.tx.clone());
+            gtk_widget_queue_draw(a.w);
+        }
         return 1;
     }
     if !a.open {
@@ -607,6 +640,10 @@ unsafe extern "C" fn tick(d: P) -> i32 {
         match ev {
             Event::Status(m) => a.m = m,
             Event::Offline => a.offline = true,
+            Event::SpotifyFailed => {
+                a.launch_until = 0.;
+                a.spotify_error = a.now() + 4.;
+            }
             Event::Error => a.error = a.now() + 3.,
             Event::Notice(app, s) => {
                 if !a.quiet {
@@ -664,6 +701,8 @@ fn main() {
             last: now,
             toast: 0.,
             error: 0.,
+            spotify_error: 0.,
+            launch_until: 0.,
             shape: -1,
             region: null_mut(),
             origin: (0, 0),
@@ -799,4 +838,14 @@ fn swipe_palette() {
 fn only_island_top_wakes_panel() {
     assert!(hot(300, 0) && hot(158, 2));
     assert!(!hot(157, 0) && !hot(442, 0) && !hot(300, 3) && !hot(300, -1));
+}
+
+#[test]
+fn spotify_click_targets() {
+    assert!(spotify_hit(false, false, false, 0, 280., 24.));
+    assert!(spotify_hit(true, false, false, 0, 270., 75.));
+    assert!(!spotify_hit(true, true, false, 0, 270., 75.));
+    assert!(!spotify_hit(false, false, true, 0, 280., 24.));
+    assert!(!spotify_hit(true, false, false, 1, 270., 75.));
+    assert!(!spotify_hit(true, false, false, 0, 155., 142.));
 }

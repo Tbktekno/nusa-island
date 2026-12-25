@@ -2,9 +2,9 @@
 
 Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
 
-**[Unduh installer Nusa Island v1.3.1 (.deb)](https://raw.githubusercontent.com/Tbktekno/nusa-island/main/downloads/nusa-island_1.3.1_amd64.deb)**
+**[Unduh installer Nusa Island v1.4.0 (.deb)](https://raw.githubusercontent.com/Tbktekno/nusa-island/main/downloads/nusa-island_1.4.0_amd64.deb)**
 
-SHA-256 `e4c984db1a10bbf099905405980787d6f1fdab58b61cdf98d289fce8a0de4d37`
+SHA-256 `98cf046d8169b871036d5b961749c618e3b7f393e14d799008306c6bc4115e4a`
 
 Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
 
@@ -19,12 +19,14 @@ Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau
 Tutup Nusa Island jika sedang berjalan. Buka terminal di folder tempat installer diunduh dan jalankan perintah berikut. APT akan memasang dependensi yang diperlukan.
 
 ```bash
-sudo apt install ./nusa-island_1.3.1_amd64.deb
+sudo apt install ./nusa-island_1.4.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
 
 ## Cara menggunakan
+
+Saat tidak ada musik yang diputar atau lagu dijeda, klik judul di mode ringkas atau kartu lagu di halaman musik untuk membuka Spotify yang sudah terpasang. Klik jam untuk memperluas panel. Pintasan ini tidak memulai pemutaran otomatis.
 
 Panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau diperluas. Kembali sebelum jeda berakhir untuk membatalkannya. Arahkan kursor ke tepi paling atas di tengah monitor utama untuk menampilkan kembali mode ringkas. Notifikasi baru yang diterima akan menampilkan panel selama empat detik.
 
@@ -49,4 +51,4 @@ Opsi --preview menulis ulang mini.png, panel.png dan notifikasi.png di direktori
     install -Dm755 target/release/nusa-island package/usr/bin/nusa-island
     install -Dm644 nusa-island.desktop package/usr/share/applications/nusa-island.desktop
     install -Dm644 nusa-island.svg package/usr/share/icons/hicolor/scalable/apps/nusa-island.svg
-    dpkg-deb --root-owner-group --build package nusa-island_1.3.1_amd64.deb
+    dpkg-deb --root-owner-group --build package nusa-island_1.4.0_amd64.deb

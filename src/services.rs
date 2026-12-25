@@ -20,6 +20,7 @@ pub enum Event {
     Notice(String, String),
     Offline,
     Error,
+    SpotifyFailed,
 }
 fn get(bin: &str, args: &[&str]) -> String {
     Command::new(bin)
@@ -135,4 +136,33 @@ pub fn start(tx: Sender<Event>) -> Option<std::process::Child> {
         let _ = tx.send(Event::Offline);
         None
     }
+}
+
+// Prefer the desktop entry so the desktop session can activate an existing window.
+pub fn launch_spotify(tx: Sender<Event>) {
+    thread::spawn(move || {
+        for id in ["spotify", "com.spotify.Client", "spotify_spotify"] {
+            if Command::new("gtk-launch")
+                .arg(id)
+                .status()
+                .is_ok_and(|s| s.success())
+            {
+                return;
+            }
+        }
+        for (exe, args) in [
+            ("spotify", &[][..]),
+            ("flatpak", &["run", "com.spotify.Client"][..]),
+            ("snap", &["run", "spotify"][..]),
+        ] {
+            if Command::new(exe)
+                .args(args)
+                .status()
+                .is_ok_and(|s| s.success())
+            {
+                return;
+            }
+        }
+        let _ = tx.send(Event::SpotifyFailed);
+    });
 }
