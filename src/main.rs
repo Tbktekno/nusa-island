@@ -69,7 +69,7 @@ impl App {
         p * p * (3. - 2. * p)
     }
     fn bounds(&self) -> (f64, f64) {
-        (244. + 316. * self.ease(), 48. + 144. * self.ease())
+        (244. + 246. * self.ease(), 48. + 120. * self.ease())
     }
     fn notice(&self) -> bool {
         self.now() < self.toast && !self.notes.is_empty() && !self.quiet
@@ -191,7 +191,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_push_group(c);
 
         cairo_save(c);
-        cairo_translate(c, 100., 0.);
+        cairo_translate(c, 65., 0.);
 
         wave(c, a, 95., 24., 0.85, k);
         let title = if a.notice() {
@@ -219,6 +219,9 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     }
     if a.progress > 0. {
         cairo_push_group(c);
+        cairo_save(c);
+        cairo_translate(c, 265. - 300. * SCALE, 0.);
+        cairo_scale(c, SCALE, SCALE);
 
         txt!(46, 10, 76, &m.clock, "Bold 20", WHITE);
         txt!(125, 15, 132, &m.date, "13", MUTED);
@@ -259,7 +262,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         } else {
             format!("{}   ·   {}", name.to_uppercase(), m.artist)
         };
-        txt!(112, 82, 420, &sub, "Bold 12", k);
+        txt!(112, 82, 420, &sub, "Medium 13", k);
         cairo_save(c);
         cairo_translate(c, 53., -28.);
         pill(c, 14., 146., 176., 46., 23., WHITE, 0.06);
@@ -294,7 +297,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_translate(c, 560., 0.);
         pill(c, 40., 44., 520., 67., 20., k, 0.105);
         if let Some((app, msg)) = a.notes.get(a.page) {
-            txt!(58, 53, 368, app, "Bold 12", k);
+            txt!(58, 53, 368, app, "Medium 13", k);
             txt!(58, 75, 444, msg, "Bold 16", WHITE);
             btn!(504, 67, 44, "›", k);
         } else {
@@ -344,6 +347,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 0.45 + 0.55 * f,
             );
         }
+        cairo_restore(c);
         cairo_pop_group_to_source(c);
         cairo_paint_with_alpha(c, a.ease())
     }
@@ -367,7 +371,7 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
         let (mut x, mut y) = (0., 0.);
         gdk_event_get_coords(e, &mut x, &mut y);
         if a.open {
-            a.slide = (base + (sx - x) / 560.).clamp(0., 1.);
+            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., 1.);
             gtk_widget_queue_draw(a.w);
         }
     }
@@ -390,6 +394,14 @@ unsafe extern "C" fn scroll(_: P, e: P, d: P) -> i32 {
         a.until = a.now() + 0.32;
     }
     1
+}
+const SCALE: f64 = 0.875;
+fn layout_point(open: bool, x: f64, y: f64) -> (f64, f64) {
+    if open {
+        (300. + (x - 265.) / SCALE, y / SCALE)
+    } else {
+        (x + 35., y)
+    }
 }
 fn spotify_hit(open: bool, playing: bool, notice: bool, tab: usize, x: f64, y: f64) -> bool {
     !playing
@@ -418,6 +430,7 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     if (sy - y).abs() > 10. || (sx - x).abs() > 10. {
         return 1;
     }
+    let (x, y) = layout_point(a.open, x, y);
     if spotify_hit(a.open, a.m.playing, a.notice(), a.tab, x, y) && (!a.open || a.slide < 0.02) {
         if a.now() >= a.launch_until {
             a.launch_until = a.now() + 2.;
@@ -560,8 +573,8 @@ unsafe fn outside(a: &App) -> bool {
 }
 unsafe fn outline(c: P, a: &App) {
     let (w, h) = a.bounds();
-    let x = 300. - w / 2.;
-    let r = 24. + 8. * a.ease();
+    let x = 265. - w / 2.;
+    let r = 24. + 4. * a.ease();
     let q = std::f64::consts::FRAC_PI_2;
     cairo_new_path(c);
     cairo_move_to(c, x - 20., 0.);
@@ -579,7 +592,7 @@ fn offset(a: &App) -> f64 {
     -a.bounds().1 * (1. - t * t * (3. - 2. * t))
 }
 fn hot(x: i32, y: i32) -> bool {
-    (158..442).contains(&x) && (0..3).contains(&y)
+    (123..407).contains(&x) && (0..3).contains(&y)
 }
 unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     let seat = gdk_display_get_default_seat(gdk_display_get_default());
@@ -600,7 +613,7 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     old != a.shown
 }
 unsafe fn shape(a: &mut App) {
-    let s = cairo_image_surface_create(0, 600, 192);
+    let s = cairo_image_surface_create(0, 530, 168);
     let c = cairo_create(s);
     cairo_translate(c, 0., offset(a));
     outline(c, a);
@@ -734,7 +747,7 @@ fn main() {
             for (p, file) in [(0., "mini.png"), (1., "panel.png"), (1., "notifikasi.png")] {
                 app.slide = if file == "notifikasi.png" { 1. } else { 0. };
                 app.progress = p;
-                let s = cairo_image_surface_create(0, 600, app.bounds().1 as i32);
+                let s = cairo_image_surface_create(0, 530, app.bounds().1 as i32);
                 let c = cairo_create(s);
                 draw(null_mut(), c, d);
                 assert_eq!(
@@ -762,15 +775,15 @@ fn main() {
         gtk_window_set_accept_focus(w, 0);
         gtk_window_stick(w);
         gtk_widget_set_app_paintable(w, 1);
-        gtk_widget_set_size_request(w, 600, 192);
+        gtk_widget_set_size_request(w, 530, 168);
         let mut area = Rect::default();
         gdk_screen_get_monitor_geometry(
             screen,
             gdk_screen_get_primary_monitor(screen).max(0),
             &mut area,
         );
-        app.origin = (area.x + area.w / 2 - 300, area.y);
-        gtk_window_move(w, area.x + area.w / 2 - 300, area.y);
+        app.origin = (area.x + area.w / 2 - 265, area.y);
+        gtk_window_move(w, area.x + area.w / 2 - 265, area.y);
 
         gtk_widget_add_events(w, (1 << 8) | (1 << 9) | (1 << 2) | (1 << 21) | (1 << 23));
         for (name, cb) in [
@@ -836,8 +849,8 @@ fn swipe_palette() {
 
 #[test]
 fn only_island_top_wakes_panel() {
-    assert!(hot(300, 0) && hot(158, 2));
-    assert!(!hot(157, 0) && !hot(442, 0) && !hot(300, 3) && !hot(300, -1));
+    assert!(hot(300, 0) && hot(123, 2));
+    assert!(!hot(122, 0) && !hot(407, 0) && !hot(300, 3) && !hot(300, -1));
 }
 
 #[test]
@@ -848,4 +861,11 @@ fn spotify_click_targets() {
     assert!(!spotify_hit(false, false, true, 0, 280., 24.));
     assert!(!spotify_hit(true, false, false, 1, 270., 75.));
     assert!(!spotify_hit(true, false, false, 0, 155., 142.));
+}
+#[test]
+fn scaled_targets() {
+    assert_eq!(layout_point(true, 265., 84.), (300., 96.));
+    assert_eq!(layout_point(false, 265., 24.), (300., 24.));
+    let (x, y) = layout_point(true, 190., 65.);
+    assert!(spotify_hit(true, false, false, 0, x, y));
 }

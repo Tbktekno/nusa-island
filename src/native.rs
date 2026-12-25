@@ -46,6 +46,7 @@ extern "C" {
     pub fn cairo_close_path(c: P);
     pub fn cairo_fill(c: P);
     pub fn cairo_arc_negative(c: P, x: f64, y: f64, r: f64, a: f64, b: f64);
+    pub fn cairo_scale(c: P, x: f64, y: f64);
     pub fn cairo_translate(c: P, x: f64, y: f64);
     pub fn gdk_event_get_scroll_deltas(e: P, x: *mut f64, y: *mut f64) -> i32;
     pub fn gdk_event_get_scroll_direction(e: P, v: *mut i32) -> i32;
