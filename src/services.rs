@@ -1,0 +1,138 @@
+use std::{
+    io::{BufRead, BufReader},
+    process::{Command, Stdio},
+    sync::mpsc::Sender,
+    thread,
+    time::Duration,
+};
+#[derive(Default, Clone, PartialEq)]
+pub struct Media {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    pub volume: String,
+    pub clock: String,
+    pub date: String,
+}
+pub enum Event {
+    Status(Media),
+    Notice(String, String),
+    Offline,
+    Error,
+}
+fn get(bin: &str, args: &[&str]) -> String {
+    Command::new(bin)
+        .args(args)
+        .env("LC_ALL", "C.UTF-8")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim_end().to_string())
+        .unwrap_or_default()
+}
+pub fn action(tx: Sender<Event>, bin: &'static str, args: Vec<String>) {
+    thread::spawn(move || {
+        if !Command::new(bin)
+            .args(args)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            let _ = tx.send(Event::Error);
+        }
+    });
+}
+pub fn start(tx: Sender<Event>) -> Option<std::process::Child> {
+    let out = tx.clone();
+    thread::spawn(move || loop {
+        let mut m = Media::default();
+        let time = get("date", &["+%H:%M %d %m %Y"]);
+        let t: Vec<_> = time.split_whitespace().collect();
+        if t.len() == 4 {
+            m.clock = t[0].into();
+            let month = t[2].parse::<usize>().unwrap_or(0);
+            m.date = format!(
+                "{} {} {}",
+                t[1],
+                [
+                    "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt",
+                    "Nov", "Des"
+                ][month],
+                t[3]
+            );
+        }
+        for id in get("playerctl", &["-l"]).lines() {
+            let status = get("playerctl", &["-p", id, "status"]);
+            if status == "Playing" || m.id.is_empty() {
+                m.id = id.into();
+                m.playing = status == "Playing";
+            }
+            if m.playing {
+                break;
+            }
+        }
+        if !m.id.is_empty() {
+            let info = get(
+                "playerctl",
+                &["-p", &m.id, "metadata", "--format", "{{title}}\t{{artist}}"],
+            );
+            let (a, b) = info.split_once('\t').unwrap_or((&info, ""));
+            {
+                m.title = a.replace('\n', " ");
+                m.artist = b.replace('\n', " ");
+            }
+        }
+        m.volume = if get("pactl", &["get-sink-mute", "@DEFAULT_SINK@"]).ends_with("yes") {
+            "Senyap".into()
+        } else {
+            get("pactl", &["get-sink-volume", "@DEFAULT_SINK@"])
+                .split_whitespace()
+                .find(|s| s.ends_with('%'))
+                .unwrap_or("—")
+                .into()
+        };
+        if out.send(Event::Status(m)).is_err() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(950));
+    });
+    if let Ok(mut child) = Command::new("dbus-monitor")
+        .args([
+            "--session",
+            "type='method_call',interface='org.freedesktop.Notifications',member='Notify'",
+        ])
+        .stdout(Stdio::piped())
+        .spawn()
+    {
+        let mut fields = Vec::new();
+        let mut reading = false;
+        let stream = child.stdout.take().unwrap();
+        thread::spawn(move || {
+            for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                if !line.starts_with(' ') {
+                    reading = line.starts_with("method call") && line.contains("member=Notify");
+                    fields.clear();
+                }
+                if reading {
+                    if let Some(s) = line.trim().strip_prefix("string ") {
+                        fields.push(s.trim_matches('"').chars().take(140).collect::<String>());
+                        if fields.len() == 3 {
+                            reading = false;
+                            if tx
+                                .send(Event::Notice(fields[0].clone(), fields[2].clone()))
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = tx.send(Event::Offline);
+        });
+        Some(child)
+    } else {
+        let _ = tx.send(Event::Offline);
+        None
+    }
+}

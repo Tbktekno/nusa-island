@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nusa Island
+Comment=Kontrol musik, waktu dan notifikasi
+Exec=nusa-island
+Icon=nusa-island
+Terminal=false
+Categories=Utility;
