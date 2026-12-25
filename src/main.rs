@@ -540,6 +540,7 @@ unsafe fn outline(c: P, a: &App) {
     cairo_close_path(c);
 }
 
+const AUTO_HIDE_DELAY: f64 = 1.0;
 fn offset(a: &App) -> f64 {
     let t = a.shown;
     -a.bounds().1 * (1. - t * t * (3. - 2. * t))
@@ -555,14 +556,14 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     y -= a.origin.1;
     let now = a.now();
     if hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0 {
-        a.hide_at = now + 0.3;
+        a.hide_at = now + AUTO_HIDE_DELAY;
     }
     let visible = now < a.hide_at || a.notice();
     if !visible && a.open {
         collapse(a);
     }
     let old = a.shown;
-    a.shown = (old + if visible { dt / 0.18 } else { -dt / 0.18 }).clamp(0., 1.);
+    a.shown = (old + if visible { dt / 0.30 } else { -dt / 0.30 }).clamp(0., 1.);
     old != a.shown
 }
 unsafe fn shape(a: &mut App) {
@@ -667,7 +668,7 @@ fn main() {
             region: null_mut(),
             origin: (0, 0),
             shown: 1.,
-            hide_at: 0.3,
+            hide_at: AUTO_HIDE_DELAY,
             buttons: null_mut(),
 
             tab: 0,
