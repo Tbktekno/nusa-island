@@ -46,6 +46,10 @@ struct App {
     toast: f64,
     error: f64,
     shape: i32,
+    region: P,
+    origin: (i32, i32),
+    shown: f64,
+    hide_at: f64,
     buttons: P,
 
     tab: usize,
@@ -143,27 +147,16 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     let a = &*(data as *const App);
     let (background, k) = theme(a.color, a.slide * a.ease());
     let m = &a.m;
-    let (w, h) = a.bounds();
-
-    let x = 300. - w / 2.;
-    let r = 24. + 8. * a.ease();
     cairo_save(c);
     cairo_set_operator(c, 0);
     cairo_paint(c);
     cairo_set_operator(c, 2);
 
+    cairo_translate(c, 0., offset(a));
     outline(c, a);
     cairo_clip(c);
     ink(c, background, 1.);
     cairo_paint(c);
-    if a.progress < 1. {
-        cairo_new_path(c);
-        cairo_move_to(c, x + w - r, h);
-        edge(c, a, x, w, h, r);
-        ink(c, k, 0.94 * (1. - a.ease()));
-        cairo_set_line_width(c, 4.);
-        cairo_stroke(c);
-    }
     macro_rules! txt {
         ($x:expr,$y:expr,$w:expr,$s:expr,$font:expr,$color:expr) => {
             label(
@@ -198,6 +191,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_save(c);
         cairo_translate(c, 100., 0.);
 
+        wave(c, a, 95., 24., 0.85, k);
         let title = if a.notice() {
             &a.notes[0].1
         } else if m.title.is_empty() {
@@ -205,11 +199,11 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         } else {
             &m.title
         };
-        txt!(98, 11, 141, title, "Bold 13", WHITE);
+        txt!(129, 15, 109, title, "Bold 13", WHITE);
         if !a.notes.is_empty() {
-            pill(c, 243., 17., 6., 6., 3., k, 1.)
+            pill(c, 243., 21., 6., 6., 3., k, 1.)
         }
-        btn!(254, 11, 56, &m.clock, (1., 1., 1.));
+        btn!(254, 15, 56, &m.clock, (1., 1., 1.));
 
         cairo_restore(c);
         cairo_pop_group_to_source(c);
@@ -531,18 +525,6 @@ unsafe fn outside(a: &App) -> bool {
     }
     false
 }
-fn lift(t: f64, phase: f64) -> f64 {
-    let u = t * std::f64::consts::PI;
-    u.sin().powi(2) * (5.5 + 3.6 * (8. * u - phase).sin() + 1.8 * (14. * u + phase * 0.7).sin())
-}
-unsafe fn edge(c: P, a: &App, x: f64, w: f64, h: f64, r: f64) {
-    let phase = if a.m.playing { a.now() * 4.5 } else { 0. };
-    let strength = 1. - a.ease();
-    for i in (0..196).rev() {
-        let t = i as f64 / 196.;
-        cairo_line_to(c, x + r + t * (w - 2. * r), h - strength * lift(t, phase));
-    }
-}
 unsafe fn outline(c: P, a: &App) {
     let (w, h) = a.bounds();
     let x = 300. - w / 2.;
@@ -553,14 +535,40 @@ unsafe fn outline(c: P, a: &App) {
     cairo_line_to(c, x + w + 20., 0.);
     cairo_arc_negative(c, x + w + 20., 20., 20., -q, -2. * q);
     cairo_arc(c, x + w - r, h - r, r, 0., q);
-    edge(c, a, x, w, h, r);
     cairo_arc(c, x + r, h - r, r, q, 2. * q);
     cairo_arc_negative(c, x - 20., 20., 20., 0., -q);
     cairo_close_path(c);
 }
-unsafe fn shape(a: &App) {
+
+fn offset(a: &App) -> f64 {
+    let t = a.shown;
+    -a.bounds().1 * (1. - t * t * (3. - 2. * t))
+}
+fn hot(x: i32, y: i32) -> bool {
+    (158..442).contains(&x) && (0..3).contains(&y)
+}
+unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
+    let seat = gdk_display_get_default_seat(gdk_display_get_default());
+    let (mut x, mut y) = (0, 0);
+    gdk_device_get_position(gdk_seat_get_pointer(seat), null_mut(), &mut x, &mut y);
+    x -= a.origin.0;
+    y -= a.origin.1;
+    let now = a.now();
+    if hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0 {
+        a.hide_at = now + 0.3;
+    }
+    let visible = now < a.hide_at || a.notice();
+    if !visible && a.open {
+        collapse(a);
+    }
+    let old = a.shown;
+    a.shown = (old + if visible { dt / 0.18 } else { -dt / 0.18 }).clamp(0., 1.);
+    old != a.shown
+}
+unsafe fn shape(a: &mut App) {
     let s = cairo_image_surface_create(0, 600, 192);
     let c = cairo_create(s);
+    cairo_translate(c, 0., offset(a));
     outline(c, a);
     cairo_fill(c);
     let region = gdk_cairo_region_create_from_surface(s);
@@ -570,7 +578,10 @@ unsafe fn shape(a: &App) {
     if gdk_screen_is_composited(gtk_widget_get_screen(a.w)) == 0 {
         gtk_widget_shape_combine_region(a.w, region)
     }
-    cairo_region_destroy(region)
+    if !a.region.is_null() {
+        cairo_region_destroy(a.region)
+    }
+    a.region = region;
 }
 unsafe extern "C" fn tick(d: P) -> i32 {
     let a = &mut *(d as *mut App);
@@ -579,7 +590,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     if a.open && outside(a) {
         collapse(a);
     }
-    let mut dirty = a.m.playing;
+    let mut dirty = a.m.playing && a.shown > 0.;
 
     if a.drag.is_none() && a.slide != a.tab as f64 {
         let delta = a.tab as f64 - a.slide;
@@ -606,6 +617,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
             }
         }
     }
+    let moving = update_visibility(a, dt);
     let target = accent(if !a.open && a.notice() {
         &a.notes[0].0
     } else {
@@ -621,7 +633,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     dirty |= (k.0 - target.0).abs() + (k.1 - target.1).abs() + (k.2 - target.2).abs() > 0.002;
     a.progress = (a.progress + if a.open { dt / 0.32 } else { -dt / 0.26 }).clamp(0., 1.);
     let p = (a.progress * 1000.) as i32;
-    if p != a.shape || (p == 0 && (a.m.playing || dirty)) {
+    if moving || p != a.shape {
         shape(a);
         a.shape = p;
         dirty = true
@@ -652,6 +664,10 @@ fn main() {
             toast: 0.,
             error: 0.,
             shape: -1,
+            region: null_mut(),
+            origin: (0, 0),
+            shown: 1.,
+            hide_at: 0.3,
             buttons: null_mut(),
 
             tab: 0,
@@ -713,6 +729,7 @@ fn main() {
             gdk_screen_get_primary_monitor(screen).max(0),
             &mut area,
         );
+        app.origin = (area.x + area.w / 2 - 300, area.y);
         gtk_window_move(w, area.x + area.w / 2 - 300, area.y);
 
         gtk_widget_add_events(w, (1 << 8) | (1 << 9) | (1 << 2) | (1 << 21) | (1 << 23));
@@ -742,9 +759,10 @@ fn main() {
         );
         let monitor = start(app.tx.clone());
         gtk_widget_show(w);
-        shape(&app);
+        shape(&mut app);
         g_timeout_add(16, tick, d);
         gtk_main();
+        cairo_region_destroy(app.region);
         collapse(&mut app);
         if let Some(mut child) = monitor {
             let _ = child.kill();
@@ -777,14 +795,7 @@ fn swipe_palette() {
 }
 
 #[test]
-fn compact_edge_stays_below_text() {
-    for phase in [0., 1., 3., 5.] {
-        for i in 0..=196 {
-            let y = lift(i as f64 / 196., phase);
-            assert!((0. ..=11.).contains(&y));
-        }
-        assert_eq!(lift(0., phase), 0.);
-        assert!(lift(1., phase) < 1e-10);
-    }
-    assert_ne!(lift(0.5, 0.), lift(0.5, 1.));
+fn only_island_top_wakes_panel() {
+    assert!(hot(300, 0) && hot(158, 2));
+    assert!(!hot(157, 0) && !hot(442, 0) && !hot(300, 3) && !hot(300, -1));
 }

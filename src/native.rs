@@ -95,6 +95,8 @@ extern "C" {
     pub fn gdk_device_get_window_at_position(d: P, x: *mut i32, y: *mut i32) -> P;
     pub fn gtk_widget_get_window(w: P) -> P;
     pub fn gdk_cairo_region_create_from_surface(s: P) -> P;
-    pub fn cairo_set_line_width(c: P, w: f64);
-    pub fn cairo_stroke(c: P);
+}
+extern "C" {
+    pub fn gdk_device_get_position(device: P, screen: *mut P, x: *mut i32, y: *mut i32);
+    pub fn cairo_region_contains_point(region: P, x: i32, y: i32) -> i32;
 }
