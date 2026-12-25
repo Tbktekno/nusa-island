@@ -46,6 +46,7 @@ struct App {
     toast: f64,
     error: f64,
     shape: i32,
+    buttons: P,
 
     tab: usize,
     slide: f64,
@@ -151,18 +152,18 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     cairo_paint(c);
     cairo_set_operator(c, 2);
 
-    let q = std::f64::consts::FRAC_PI_2;
-    cairo_new_path(c);
-    cairo_move_to(c, x - 20., 0.);
-    cairo_line_to(c, x + w + 20., 0.);
-    cairo_arc_negative(c, x + w + 20., 20., 20., -q, -2. * q);
-    cairo_arc(c, x + w - r, h - r, r, 0., q);
-    cairo_arc(c, x + r, h - r, r, q, 2. * q);
-    cairo_arc_negative(c, x - 20., 20., 20., 0., -q);
-    cairo_close_path(c);
+    outline(c, a);
     cairo_clip(c);
     ink(c, background, 1.);
     cairo_paint(c);
+    if a.progress < 1. {
+        cairo_new_path(c);
+        cairo_move_to(c, x + w - r, h);
+        edge(c, a, x, w, h, r);
+        ink(c, k, 0.94 * (1. - a.ease()));
+        cairo_set_line_width(c, 4.);
+        cairo_stroke(c);
+    }
     macro_rules! txt {
         ($x:expr,$y:expr,$w:expr,$s:expr,$font:expr,$color:expr) => {
             label(
@@ -196,7 +197,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
 
         cairo_save(c);
         cairo_translate(c, 100., 0.);
-        wave(c, a, 95., 24., 0.85, k);
+
         let title = if a.notice() {
             &a.notes[0].1
         } else if m.title.is_empty() {
@@ -204,11 +205,11 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         } else {
             &m.title
         };
-        txt!(129, 15, 109, title, "Bold 13", WHITE);
+        txt!(98, 11, 141, title, "Bold 13", WHITE);
         if !a.notes.is_empty() {
-            pill(c, 243., 21., 6., 6., 3., k, 1.)
+            pill(c, 243., 17., 6., 6., 3., k, 1.)
         }
-        btn!(254, 15, 56, &m.clock, k);
+        btn!(254, 11, 56, &m.clock, (1., 1., 1.));
 
         cairo_restore(c);
         cairo_pop_group_to_source(c);
@@ -401,6 +402,7 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     }
     if !a.open {
         a.open = true;
+        a.buttons = watch_buttons();
 
         if a.notice() {
             a.tab = 1;
@@ -414,7 +416,7 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         if x > 510. {
             gtk_main_quit()
         } else {
-            a.open = false
+            collapse(a)
         }
     } else if y >= 165. {
         if (261. ..339.).contains(&x) {
@@ -480,29 +482,90 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     gtk_widget_queue_draw(a.w);
     1
 }
-unsafe fn shape(a: &App) {
-    let (w, h) = a.bounds();
-    let r = 24. + 8. * a.ease();
-    let region = cairo_region_create();
-    for y in 0..h.round() as i32 {
-        let z = y as f64 + 0.5;
-        let dy = (r - h + z).max(0.);
-        let offset = if z < 20. {
-            (400. - (20. - z).powi(2)).sqrt() - 20.
-        } else {
-            r - (r * r - dy * dy).max(0.).sqrt()
-        };
-        let x = (300. - w / 2. + offset).round() as i32;
-        cairo_region_union_rectangle(
-            region,
-            &Rect {
-                x,
-                y,
-                w: 600 - 2 * x,
-                h: 1,
-            },
-        );
+
+// Only subscribe to XI_RawButtonPress while expanded. No pointer grab.
+unsafe fn watch_buttons() -> P {
+    let d = XOpenDisplay(null_mut());
+    if d.is_null() {
+        return d;
     }
+    let (mut major, mut minor) = (2, 1);
+    let mut bits = [0u8, 128, 0]; // event 15
+    let mut mask = Mask {
+        device: 1,
+        len: 3,
+        bits: bits.as_mut_ptr(),
+    };
+    if XIQueryVersion(d, &mut major, &mut minor) != 0
+        || XISelectEvents(d, XDefaultRootWindow(d), &mut mask, 1) != 0
+    {
+        XCloseDisplay(d);
+        return null_mut();
+    }
+    XFlush(d);
+    d
+}
+unsafe fn collapse(a: &mut App) {
+    a.open = false;
+    a.drag = None;
+    if !a.buttons.is_null() {
+        XCloseDisplay(a.buttons);
+        a.buttons = null_mut();
+    }
+}
+unsafe fn outside(a: &App) -> bool {
+    let mut event = [0usize; 24];
+    while !a.buttons.is_null() && XPending(a.buttons) > 0 {
+        XNextEvent(a.buttons, event.as_mut_ptr());
+        if event[0] as i32 == 35 {
+            let seat = gdk_display_get_default_seat(gdk_display_get_default());
+            let under = gdk_device_get_window_at_position(
+                gdk_seat_get_pointer(seat),
+                null_mut(),
+                null_mut(),
+            );
+            if under != gtk_widget_get_window(a.w) {
+                return true;
+            }
+        }
+    }
+    false
+}
+fn lift(t: f64, phase: f64) -> f64 {
+    let u = t * std::f64::consts::PI;
+    u.sin().powi(2) * (5.5 + 3.6 * (8. * u - phase).sin() + 1.8 * (14. * u + phase * 0.7).sin())
+}
+unsafe fn edge(c: P, a: &App, x: f64, w: f64, h: f64, r: f64) {
+    let phase = if a.m.playing { a.now() * 4.5 } else { 0. };
+    let strength = 1. - a.ease();
+    for i in (0..196).rev() {
+        let t = i as f64 / 196.;
+        cairo_line_to(c, x + r + t * (w - 2. * r), h - strength * lift(t, phase));
+    }
+}
+unsafe fn outline(c: P, a: &App) {
+    let (w, h) = a.bounds();
+    let x = 300. - w / 2.;
+    let r = 24. + 8. * a.ease();
+    let q = std::f64::consts::FRAC_PI_2;
+    cairo_new_path(c);
+    cairo_move_to(c, x - 20., 0.);
+    cairo_line_to(c, x + w + 20., 0.);
+    cairo_arc_negative(c, x + w + 20., 20., 20., -q, -2. * q);
+    cairo_arc(c, x + w - r, h - r, r, 0., q);
+    edge(c, a, x, w, h, r);
+    cairo_arc(c, x + r, h - r, r, q, 2. * q);
+    cairo_arc_negative(c, x - 20., 20., 20., 0., -q);
+    cairo_close_path(c);
+}
+unsafe fn shape(a: &App) {
+    let s = cairo_image_surface_create(0, 600, 192);
+    let c = cairo_create(s);
+    outline(c, a);
+    cairo_fill(c);
+    let region = gdk_cairo_region_create_from_surface(s);
+    cairo_destroy(c);
+    cairo_surface_destroy(s);
     gtk_widget_input_shape_combine_region(a.w, region);
     if gdk_screen_is_composited(gtk_widget_get_screen(a.w)) == 0 {
         gtk_widget_shape_combine_region(a.w, region)
@@ -513,6 +576,9 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     let a = &mut *(d as *mut App);
     let dt = a.last.elapsed().as_secs_f64();
     a.last = Instant::now();
+    if a.open && outside(a) {
+        collapse(a);
+    }
     let mut dirty = a.m.playing;
 
     if a.drag.is_none() && a.slide != a.tab as f64 {
@@ -555,7 +621,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     dirty |= (k.0 - target.0).abs() + (k.1 - target.1).abs() + (k.2 - target.2).abs() > 0.002;
     a.progress = (a.progress + if a.open { dt / 0.32 } else { -dt / 0.26 }).clamp(0., 1.);
     let p = (a.progress * 1000.) as i32;
-    if p != a.shape {
+    if p != a.shape || (p == 0 && (a.m.playing || dirty)) {
         shape(a);
         a.shape = p;
         dirty = true
@@ -586,6 +652,7 @@ fn main() {
             toast: 0.,
             error: 0.,
             shape: -1,
+            buttons: null_mut(),
 
             tab: 0,
             slide: 0.,
@@ -678,6 +745,7 @@ fn main() {
         shape(&app);
         g_timeout_add(16, tick, d);
         gtk_main();
+        collapse(&mut app);
         if let Some(mut child) = monitor {
             let _ = child.kill();
             let _ = child.wait();
@@ -706,4 +774,17 @@ fn swipe_palette() {
     assert!(music.1 > music.2 && notes.2 == notes.1 && notes.1 == notes.0);
     assert_eq!(theme(green, 0.5).0, mix(music, notes, 0.5));
     assert_eq!(theme(green, 1.), theme(accent("vlc"), 1.));
+}
+
+#[test]
+fn compact_edge_stays_below_text() {
+    for phase in [0., 1., 3., 5.] {
+        for i in 0..=196 {
+            let y = lift(i as f64 / 196., phase);
+            assert!((0. ..=11.).contains(&y));
+        }
+        assert_eq!(lift(0., phase), 0.);
+        assert!(lift(1., phase) < 1e-10);
+    }
+    assert_ne!(lift(0.5, 0.), lift(0.5, 1.));
 }

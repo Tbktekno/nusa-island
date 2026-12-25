@@ -2,9 +2,9 @@
 
 Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
 
-**[Unduh installer Nusa Island v1.1.2 (.deb)](https://raw.githubusercontent.com/Tbktekno/nusa-island/main/downloads/nusa-island_1.1.2_amd64.deb)**
+**[Unduh installer Nusa Island v1.2.0 (.deb)](https://raw.githubusercontent.com/Tbktekno/nusa-island/main/downloads/nusa-island_1.2.0_amd64.deb)**
 
-SHA-256 `775167a082f4f6515ed07b76eae777e9463fed0e8d57f0f2b699a7ff2d1008b8`
+SHA-256 `6cbaccf69fcfe5d326614b4a46aed2df4c8d8c9d3e9e79ee00aad2cf9c91021c`
 
 Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
 
@@ -19,14 +19,14 @@ Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau
 Tutup Nusa Island jika sedang berjalan. Buka terminal di folder tempat installer diunduh dan jalankan perintah berikut. APT akan memasang dependensi yang diperlukan.
 
 ```bash
-sudo apt install ./nusa-island_1.1.2_amd64.deb
+sudo apt install ./nusa-island_1.2.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
 
 ## Cara menggunakan
 
-Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 600 × 192 piksel logis. Seret ke kiri untuk notifikasi dan ke kanan untuk musik. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
+Klik di luar panel untuk langsung meringkasnya. Gelombang di tepi bawah bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 600 × 192 piksel logis. Seret ke kiri untuk notifikasi dan ke kanan untuk musik. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
 
 - Pemutar MPRIS yang sedang bermain mendapat prioritas. Tombol tengah mengubah status putar. Tombol di sampingnya berpindah lagu jika pemutar mendukung. Warna mengikuti nama aplikasi melalui palet bawaan. Gelombang dekoratif mengikuti status putar.
 - Klik persentase untuk membisukan atau mengaktifkan suara. Tombol plus dan minus mengubah volume perangkat keluaran utama sebesar 5 poin persentase. PulseAudio dapat mengizinkan volume di atas 100%.
@@ -37,7 +37,7 @@ Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantu
 
 Kode aplikasi Rust 2021 dengan FFI GTK 3, Cairo dan Pango. Gunakan Rust 1.85 atau lebih baru dan Cargo. Di Mint 22 pasang dependensi dengan
 
-    sudo apt install build-essential libgtk-3-dev playerctl pulseaudio-utils dbus-bin
+    sudo apt install build-essential libgtk-3-dev libxi-dev playerctl pulseaudio-utils dbus-bin
     cargo test
     cargo build --release
     ./target/release/nusa-island
@@ -47,4 +47,4 @@ Opsi --preview menulis ulang mini.png, panel.png dan notifikasi.png di direktori
     install -Dm755 target/release/nusa-island package/usr/bin/nusa-island
     install -Dm644 nusa-island.desktop package/usr/share/applications/nusa-island.desktop
     install -Dm644 nusa-island.svg package/usr/share/icons/hicolor/scalable/apps/nusa-island.svg
-    dpkg-deb --root-owner-group --build package nusa-island_1.1.2_amd64.deb
+    dpkg-deb --root-owner-group --build package nusa-island_1.2.0_amd64.deb

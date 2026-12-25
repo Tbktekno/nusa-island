@@ -1,8 +1,8 @@
 Package: nusa-island
-Version: 1.1.2
+Version: 1.2.0
 Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: Nusa Island <nusa@localhost>
-Depends: libc6 (>= 2.34), libgtk-3-0t64 | libgtk-3-0, playerctl, pulseaudio-utils, dbus-bin, coreutils
+Depends: libxi6, libx11-6, libc6 (>= 2.34), libgtk-3-0t64 | libgtk-3-0, playerctl, pulseaudio-utils, dbus-bin, coreutils
 Description: Floating media and notification controls for X11 desktops

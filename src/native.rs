@@ -38,8 +38,6 @@ extern "C" {
     pub fn g_timeout_add(ms: u32, f: unsafe extern "C" fn(P) -> i32, d: P) -> u32;
     pub fn gdk_event_get_coords(e: P, x: *mut f64, y: *mut f64) -> i32;
     pub fn gdk_event_get_button(e: P, b: *mut u32) -> i32;
-    pub fn cairo_region_create() -> P;
-    pub fn cairo_region_union_rectangle(p: P, r: *const Rect) -> i32;
     pub fn cairo_region_destroy(p: P);
     pub fn cairo_set_operator(c: P, o: i32);
     pub fn cairo_paint(c: P);
@@ -75,4 +73,28 @@ extern "C" {
     pub fn pango_cairo_show_layout(c: P, l: P);
     pub fn pango_font_description_free(f: P);
     pub fn g_object_unref(o: P);
+}
+#[repr(C)]
+pub struct Mask {
+    pub device: i32,
+    pub len: i32,
+    pub bits: *mut u8,
+}
+extern "C" {
+    pub fn XOpenDisplay(name: S) -> P;
+    pub fn XCloseDisplay(d: P) -> i32;
+    pub fn XDefaultRootWindow(d: P) -> usize;
+    pub fn XIQueryVersion(d: P, major: *mut i32, minor: *mut i32) -> i32;
+    pub fn XISelectEvents(d: P, w: usize, m: *mut Mask, n: i32) -> i32;
+    pub fn XPending(d: P) -> i32;
+    pub fn XNextEvent(d: P, e: *mut usize) -> i32;
+    pub fn XFlush(d: P) -> i32;
+    pub fn gdk_display_get_default() -> P;
+    pub fn gdk_display_get_default_seat(d: P) -> P;
+    pub fn gdk_seat_get_pointer(s: P) -> P;
+    pub fn gdk_device_get_window_at_position(d: P, x: *mut i32, y: *mut i32) -> P;
+    pub fn gtk_widget_get_window(w: P) -> P;
+    pub fn gdk_cairo_region_create_from_surface(s: P) -> P;
+    pub fn cairo_set_line_width(c: P, w: f64);
+    pub fn cairo_stroke(c: P);
 }
