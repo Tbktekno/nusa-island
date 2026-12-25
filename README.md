@@ -2,7 +2,9 @@
 
 Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
 
-**[Unduh installer Nusa Island v1.1.2 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.1.2/nusa-island_1.1.2_amd64.deb)** · [Semua rilis](https://github.com/Tbktekno/nusa-island/releases)
+**[Unduh installer Nusa Island v1.1.2 (.deb)](https://raw.githubusercontent.com/Tbktekno/nusa-island/main/downloads/nusa-island_1.1.2_amd64.deb)**
+
+SHA-256 `775167a082f4f6515ed07b76eae777e9463fed0e8d57f0f2b699a7ff2d1008b8`
 
 Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
 
