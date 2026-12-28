@@ -2,9 +2,9 @@
 
 Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
 
-**[Unduh installer Nusa Island v1.9.1 (.deb)](downloads/nusa-island_1.9.1_amd64.deb)**
+**[Unduh installer Nusa Island v1.9.3 (.deb)](downloads/nusa-island_1.9.3_amd64.deb)**
 
-SHA-256 `07c3fdc7708fee0ba68d9fbc3a77254595eb21aa986b635297d778a7c049a101`
+SHA-256 `3ffbfc515cdb10f3fd479a868bd200df20b5957e0bc9556cce80d798219a13cc`
 
 Untuk pembaruan melalui terminal, lihat [panduan APT](apt/README.md). Instalasi lewat APT memerlukan publikasi pertama yang berhasil di GitHub Actions.
 
@@ -25,7 +25,7 @@ Saat pengisi daya terhubung, ikon baterai menampilkan petir. Panjang cincin hija
 Tutup Nusa Island jika sedang berjalan. Buka terminal di folder tempat installer diunduh dan jalankan perintah berikut. APT akan memasang dependensi yang diperlukan.
 
 ```bash
-sudo apt install ./nusa-island_1.9.1_amd64.deb
+sudo apt install ./nusa-island_1.9.3_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -39,7 +39,7 @@ Panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau di
 Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 530 × 168 piksel logis. Seret ke kiri atau kanan untuk berpindah satu halaman. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
 
 - Pemutar MPRIS yang sedang bermain mendapat prioritas. Tombol tengah mengubah status putar. Tombol di sampingnya berpindah lagu jika pemutar mendukung. Warna mengikuti nama aplikasi melalui palet bawaan. Gelombang dekoratif mengikuti status putar.
-- Klik persentase untuk membisukan atau mengaktifkan suara. Tombol plus dan minus mengubah volume perangkat keluaran utama sebesar 5 poin persentase. PulseAudio dapat mengizinkan volume di atas 100%.
+- Volume diatur melalui slider kanan di Kontrol Cepat. Piringan hitam tetap terlihat dan diam saat tidak ada lagu.
 - Klik baris notifikasi untuk melihat item berikutnya. Hapus membuang item terpilih dan Kosongkan mengosongkan daftar. Jeda menghentikan penambahan item di Nusa. Notifikasi sistem tetap berjalan. Judul dapat terlihat di layar selama empat detik. Nusa membaca panggilan Notify lewat dbus-monitor dan hanya menyimpan hingga 20 pasangan aplikasi dan judul di RAM. Kebijakan D-Bus dapat membatasi akses.
 - Periksa pemutar dengan playerctl -l dan perangkat suara dengan pactl info. Spotify web biasanya terdeteksi sebagai browser.
 
@@ -57,7 +57,7 @@ Opsi --preview menulis ulang enam PNG pratinjau di direktori aktif dengan data c
     install -Dm755 target/release/nusa-island package/usr/bin/nusa-island
     install -Dm644 nusa-island.desktop package/usr/share/applications/nusa-island.desktop
     install -Dm644 nusa-island.svg package/usr/share/icons/hicolor/scalable/apps/nusa-island.svg
-    dpkg-deb --root-owner-group --build package nusa-island_1.9.1_amd64.deb
+    dpkg-deb --root-owner-group --build package nusa-island_1.9.3_amd64.deb
 
 ## Halaman tambahan
 
@@ -81,7 +81,7 @@ Fitur tambahan menggunakan network-manager, bluez, blueman, rfkill, brightnessct
 
 Panel memakai garis pemisah tipis dan sakelar langsung untuk mengurangi jumlah kotak. Desain mengikuti panduan [Unslop](https://github.com/heydamir/unslop). Delapan ikon dibuat dengan [Generate Icons](https://github.com/sergiobanhos/generate-icons) dan digambar lewat Cairo di Rust. Buka [katalog ikon](icons/catalog.html) di peramban untuk melihat bentuknya.
 
-## Pemutar dan kecerahan v1.9.1
+## Pemutar dan kecerahan v1.9.3
 
 Piringan hitam di kanan pemutar berputar saat lagu diputar dan berhenti di posisi terakhir saat dijeda.
 

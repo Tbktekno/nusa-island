@@ -7,7 +7,7 @@ pub struct Stats {
     pub network: String,
     pub bt: Option<bool>,
     pub mic: Option<bool>,
-    pub light: Option<u8>,
+
     pub cpu: Option<u8>,
     pub ram: Option<u8>,
     pub temp: Option<i32>,
@@ -155,7 +155,6 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
                     data.mic = query(&["pactl", "get-source-mute", "@DEFAULT_SOURCE@"])
                         .strip_prefix("Mute: ")
                         .and_then(state);
-                    data.light = brightness::get();
                 }
                 _ => continue,
             }
@@ -402,6 +401,9 @@ fn volume(a: &App) -> Option<u8> {
 }
 pub fn adjust(a: &mut App, sound: bool, y: f64, commit: bool) {
     let v = level(sound, y);
+    if !sound && a.light.shown.is_some() {
+        a.light.shown = Some(f64::from(v));
+    }
     a.adjusting = Some((sound, v));
     if !commit {
         return;
@@ -424,12 +426,11 @@ pub fn adjust(a: &mut App, sound: bool, y: f64, commit: bool) {
             }
         });
     } else if !sound {
-        let tx = a.tx.clone();
-        thread::spawn(move || {
-            if !brightness::set(v) {
-                let _ = tx.send(Event::Error);
-            }
-        });
+        let id = a.light.request(Some(v));
+        if a.light_worker.send((id, Some(v))).is_err() {
+            a.light.receive(id, None);
+            a.error = a.now() + 3.;
+        }
         a.refresh = a.now() + 0.4;
     }
 }
@@ -474,13 +475,20 @@ unsafe fn quick(c: P, a: &App, k: Color) {
         );
     }
     pill(c, 359., 52., 1., 100., 0., WHITE, 0.12);
-    for (sound, x, mut val) in [(false, 416., s.light), (true, 497., volume(a))] {
+    for (sound, x, mut val) in [
+        (false, 416., a.light.shown.map(|v| v.round() as u8)),
+        (true, 497., volume(a)),
+    ] {
         if let Some((which, v)) = a.adjusting {
             if which == sound && val.is_some() {
                 val = Some(v)
             }
         }
-        let h = val.unwrap_or(0).min(100) as f64 * 1.1;
+        let h = if sound {
+            val.unwrap_or(0).min(100) as f64
+        } else {
+            a.light.shown.unwrap_or(0.)
+        } * 1.1;
         cairo_save(c);
         path(c, x - 30., 47., 60., 110., 26.);
         cairo_clip(c);

@@ -36,6 +36,8 @@ fn accent(name: &str) -> Color {
 struct App {
     stats: controls::Stats,
     worker: Sender<usize>,
+    light_worker: Sender<(u64, Option<u8>)>,
+    light: brightness::Slider,
     busy: bool,
     refresh: f64,
     control_until: f64,
@@ -331,9 +333,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_save(c);
         cairo_translate(c, -560. * a.slide, 0.);
         wave(c, a, 56., 77., 1.45, k);
-        if !m.id.is_empty() || m.playing {
-            vinyl(c, a.angle, k);
-        }
+        vinyl(c, a.angle, k);
         let name = m.id.split('.').next().unwrap_or("");
         txt!(
             112,
@@ -366,7 +366,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         };
         txt!(112, 82, 337, &sub, "Medium 13", k);
         cairo_save(c);
-        cairo_translate(c, 53., -28.);
+        cairo_translate(c, 198., -28.);
         pill(c, 79., 146., 46., 46., 23., k, 1.);
         for (x, dir, col) in [(46., -1., WHITE), (102., 1., DARK), (158., 1., WHITE)] {
             if x == 102. && m.playing {
@@ -385,13 +385,6 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 }
             }
         }
-
-        cairo_restore(c);
-        cairo_save(c);
-        cairo_translate(c, 137., -28.);
-        btn!(205, 160, 47, "−", WHITE);
-        btn!(252, 160, 85, &m.volume, k);
-        btn!(337, 160, 47, "+", WHITE);
 
         cairo_restore(c);
         cairo_translate(c, 560., 0.);
@@ -587,49 +580,27 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         return 1;
     } else if a.tab >= 2 {
         controls::click_panel(a, x, y);
-    } else if a.tab == 0
-        && (118. ..164.).contains(&y)
-        && ((67. ..243.).contains(&x) || (340. ..523.).contains(&x))
-    {
-        let x = if x < 250. { x - 53. } else { x - 137. };
-        if x < 190. {
-            if a.m.id.is_empty() {
-                a.error = a.now() + 3.
-            } else {
-                action(
-                    a.tx.clone(),
-                    "playerctl",
-                    vec![
-                        "-p".into(),
-                        a.m.id.clone(),
-                        if x < 76. {
-                            "previous"
-                        } else if x < 129. {
-                            "play-pause"
-                        } else {
-                            "next"
-                        }
-                        .into(),
-                    ],
-                )
-            }
-        } else if x >= 203. {
-            let (cmd, val) = if x < 252. {
-                ("volume", "-5%")
-            } else if x < 337. {
-                ("mute", "toggle")
-            } else {
-                ("volume", "+5%")
-            };
+    } else if a.tab == 0 && (118. ..164.).contains(&y) && (212. ..388.).contains(&x) {
+        let x = x - 198.;
+        if a.m.id.is_empty() {
+            a.error = a.now() + 3.
+        } else {
             action(
                 a.tx.clone(),
-                "pactl",
+                "playerctl",
                 vec![
-                    format!("set-sink-{cmd}"),
-                    "@DEFAULT_SINK@".into(),
-                    val.into(),
+                    "-p".into(),
+                    a.m.id.clone(),
+                    if x < 76. {
+                        "previous"
+                    } else if x < 129. {
+                        "play-pause"
+                    } else {
+                        "next"
+                    }
+                    .into(),
                 ],
-            );
+            )
         }
     } else if a.tab == 1 && (122. ..160.).contains(&y) {
         if (437. ..527.).contains(&x) {
@@ -778,6 +749,11 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     while let Ok(ev) = a.rx.try_recv() {
         dirty = true;
         match ev {
+            Event::Light(id, value, ok) => {
+                if a.light.receive(id, value) && !ok {
+                    a.error = a.now() + 3.;
+                }
+            }
             Event::Stats(page, data) => {
                 a.busy = false;
                 if page == a.tab {
@@ -800,7 +776,6 @@ unsafe extern "C" fn tick(d: P) -> i32 {
                         }
                         _ => {
                             a.stats.mic = data.mic;
-                            a.stats.light = data.light
                         }
                     }
                 } else {
@@ -830,8 +805,17 @@ unsafe extern "C" fn tick(d: P) -> i32 {
         }
     }
     if a.open && a.tab >= 2 && !a.busy && a.now() >= a.refresh {
+        if a.tab == 4 && a.light.polling_allowed() {
+            let id = a.light.request(None);
+            if a.light_worker.send((id, None)).is_err() {
+                a.light.receive(id, None);
+            }
+        }
         a.busy = a.worker.send(a.tab).is_ok();
         a.refresh = a.now() + 1.5;
+    }
+    if !matches!(a.adjusting, Some((false, _))) {
+        dirty |= a.light.animate(dt);
     }
     let moving = update_visibility(a, dt);
     let target = accent(if !a.open && a.notice() {
@@ -866,6 +850,8 @@ fn main() {
         let mut app = Box::new(App {
             stats: Default::default(),
             worker: controls::worker(tx.clone()),
+            light_worker: brightness::worker(tx.clone()),
+            light: Default::default(),
             busy: false,
             refresh: 0.,
             control_until: 0.,
@@ -928,8 +914,8 @@ fn main() {
                 ram: Some(61),
                 uptime: "Aktif 3 jam 28 menit".into(),
                 mic: Some(false),
-                light: Some(70),
             };
+            app.light.shown = Some(70.);
             for (p, file, tab) in [
                 (0., "mini.png", 1),
                 (0., "charging.png", 1),
@@ -938,12 +924,19 @@ fn main() {
                 (1., "koneksi.png", 2),
                 (1., "sistem.png", 3),
                 (1., "kontrol.png", 4),
+                (1., "idle.png", 0),
             ] {
                 app.tab = tab;
                 app.slide = tab as f64;
                 app.progress = p;
                 app.m.battery = Some((82, file == "charging.png"));
                 app.m.playing = file == "panel.png";
+                if file == "idle.png" {
+                    app.m.id.clear();
+                    app.m.artist.clear();
+                    app.m.title.clear();
+                    app.color = accent("");
+                }
                 let s = cairo_image_surface_create(0, 530, app.bounds().1 as i32);
                 let c = cairo_create(s);
                 draw(null_mut(), c, d);

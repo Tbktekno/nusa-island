@@ -17,6 +17,7 @@ pub struct Media {
     pub date: String,
 }
 pub enum Event {
+    Light(u64, Option<u8>, bool),
     Stats(usize, crate::controls::Stats),
     Status(Media),
     Notice(String, String),
