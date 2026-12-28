@@ -7,7 +7,7 @@ use std::{
 };
 #[derive(Default, Clone, PartialEq)]
 pub struct Media {
-    pub battery: Option<u8>,
+    pub battery: Option<(u8, bool)>,
     pub id: String,
     pub title: String,
     pub artist: String,
@@ -170,23 +170,32 @@ pub fn launch_spotify(tx: Sender<Event>) {
     });
 }
 
-fn system_battery(root: &std::path::Path) -> Option<u8> {
+fn system_battery(root: &std::path::Path) -> Option<(u8, bool)> {
+    let mut online = false;
     let mut batteries = Vec::new();
     for entry in std::fs::read_dir(root).ok()?.flatten() {
         let dir = entry.path();
         let read = |key: &str| std::fs::read_to_string(dir.join(key)).unwrap_or_default();
-        if read("type").trim() != "Battery"
-            || read("scope").trim() == "Device"
-            || read("present").trim() == "0"
-        {
+        if read("scope").trim() == "Device" {
+            continue;
+        }
+        let kind = read("type");
+        if kind.trim() != "Battery" {
+            online |= !kind.trim().is_empty() && read("online").trim() == "1";
+            continue;
+        }
+        if read("present").trim() == "0" {
             continue;
         }
         if let Ok(level @ 0..=100) = read("capacity").trim().parse::<u8>() {
-            batteries.push((dir, level));
+            let charging = read("status").trim() == "Charging";
+            batteries.push((dir, level, charging));
         }
     }
     batteries.sort();
-    batteries.first().map(|(_, level)| *level)
+    batteries
+        .first()
+        .map(|(_, level, charging)| (*level, online || *charging))
 }
 
 #[test]
@@ -205,9 +214,20 @@ fn battery_reading() {
         ("invalid", None),
     ] {
         fs::write(bat.join("capacity"), raw).unwrap();
-        assert_eq!(system_battery(&root), expected);
+        assert_eq!(system_battery(&root), expected.map(|v| (v, false)));
     }
     fs::write(bat.join("capacity"), "65").unwrap();
+    fs::write(bat.join("status"), "Charging").unwrap();
+    assert_eq!(system_battery(&root), Some((65, true)));
+    let ac = root.join("AC");
+    fs::create_dir(&ac).unwrap();
+    fs::write(ac.join("type"), "Mains").unwrap();
+    fs::write(bat.join("capacity"), "100").unwrap();
+    fs::write(bat.join("status"), "Full").unwrap();
+    for (value, connected) in [("1", true), ("0", false)] {
+        fs::write(ac.join("online"), value).unwrap();
+        assert_eq!(system_battery(&root), Some((100, connected)));
+    }
     fs::write(bat.join("scope"), "Device").unwrap();
     assert_eq!(system_battery(&root), None);
     fs::remove_dir_all(root).unwrap();

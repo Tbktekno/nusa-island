@@ -1,3 +1,4 @@
+mod brightness;
 mod icons;
 use icons::{icon, Glyph};
 mod controls;
@@ -51,6 +52,7 @@ struct App {
     progress: f64,
     color: Color,
     start: Instant,
+    angle: f64,
     last: Instant,
     toast: f64,
     error: f64,
@@ -227,25 +229,71 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 &m.title
             };
             txt!(129, 15, 109, title, "Semi-Bold 13", WHITE);
-        } else if let Some(level) = m.battery {
-            pill(c, 104., 14., 14., 22., 3.5, WHITE, 0.9);
-            pill(c, 105.5, 15.5, 11., 19., 2., background, 1.);
-            pill(c, 108., 11., 6., 2., 1., WHITE, 0.8);
-            let height = 16. * f64::from(level) / 100.;
-            if height > 0. {
-                let color = if level <= 20 { (1., 0.45, 0.4) } else { WHITE };
-                pill(
-                    c,
-                    107.,
-                    33. - height,
-                    8.,
-                    height,
-                    height.min(3.) / 2.,
-                    color,
-                    1.,
-                );
+        } else if let Some((level, plugged)) = m.battery {
+            if plugged {
+                let green = (0.22, 0.92, 0.49);
+                cairo_save(c);
+                cairo_set_line_width(c, 2.5);
+                cairo_set_line_cap(c, 1);
+                for (fraction, opacity) in [(1., 0.18), (level as f64 / 100., 1.)] {
+                    if fraction == 0. {
+                        continue;
+                    }
+                    let start = -std::f64::consts::FRAC_PI_2;
+                    ink(c, green, opacity);
+                    cairo_new_path(c);
+                    cairo_arc(
+                        c,
+                        111.,
+                        24.,
+                        17.,
+                        start,
+                        start + std::f64::consts::TAU * fraction,
+                    );
+                    cairo_stroke(c);
+                }
+                pill(c, 105., 15., 12., 19., 3., green, 1.);
+                pill(c, 108.5, 12., 5., 2., 1., green, 1.);
+                ink(c, background, 1.);
+                cairo_move_to(c, 112.8, 17.);
+                for (x, y) in [
+                    (106.8, 25.5),
+                    (110.5, 25.5),
+                    (109.2, 32.),
+                    (115.2, 23.),
+                    (111.6, 23.),
+                ] {
+                    cairo_line_to(c, x, y);
+                }
+                cairo_fill(c);
+                cairo_restore(c);
+            } else {
+                pill(c, 104., 14., 14., 22., 3.5, WHITE, 0.9);
+                pill(c, 105.5, 15.5, 11., 19., 2., background, 1.);
+                pill(c, 108., 11., 6., 2., 1., WHITE, 0.8);
+                let height = 16. * f64::from(level) / 100.;
+                if height > 0. {
+                    let color = if level <= 20 { (1., 0.45, 0.4) } else { WHITE };
+                    pill(
+                        c,
+                        107.,
+                        33. - height,
+                        8.,
+                        height,
+                        height.min(3.) / 2.,
+                        color,
+                        1.,
+                    );
+                }
             }
-            txt!(127, 15, 72, &format!("{level}%"), "Semi-Bold 13", WHITE);
+            txt!(
+                if plugged { 135 } else { 127 },
+                15,
+                72,
+                &format!("{level}%"),
+                "Semi-Bold 13",
+                WHITE
+            );
         } else {
             txt!(
                 98,
@@ -283,11 +331,14 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_save(c);
         cairo_translate(c, -560. * a.slide, 0.);
         wave(c, a, 56., 77., 1.45, k);
+        if !m.id.is_empty() || m.playing {
+            vinyl(c, a.angle, k);
+        }
         let name = m.id.split('.').next().unwrap_or("");
         txt!(
             112,
             53,
-            420,
+            337,
             if m.title.is_empty() {
                 "Belum ada lagu"
             } else {
@@ -313,7 +364,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         } else {
             format!("{}   ·   {}", name.to_string(), m.artist)
         };
-        txt!(112, 82, 420, &sub, "Medium 13", k);
+        txt!(112, 82, 337, &sub, "Medium 13", k);
         cairo_save(c);
         cairo_translate(c, 53., -28.);
         pill(c, 79., 146., 46., 46., 23., k, 1.);
@@ -708,6 +759,7 @@ unsafe fn shape(a: &mut App) {
 unsafe extern "C" fn tick(d: P) -> i32 {
     let a = &mut *(d as *mut App);
     let dt = a.last.elapsed().as_secs_f64();
+    a.angle = rotate_record(a.angle, a.m.playing, dt);
     a.last = Instant::now();
     if a.open && outside(a) {
         collapse(a);
@@ -830,6 +882,7 @@ fn main() {
             progress: 0.,
             color: accent(""),
             start: now,
+            angle: 0.,
             last: now,
             toast: 0.,
             error: 0.,
@@ -852,7 +905,7 @@ fn main() {
         let d = (&mut *app as *mut App).cast();
         if std::env::args().any(|s| s == "--preview") {
             app.m = Media {
-                battery: Some(82),
+                battery: Some((82, false)),
                 id: "spotify".into(),
                 title: "Langit Senja".into(),
                 artist: "Aruna".into(),
@@ -879,6 +932,7 @@ fn main() {
             };
             for (p, file, tab) in [
                 (0., "mini.png", 1),
+                (0., "charging.png", 1),
                 (1., "panel.png", 0),
                 (1., "notifikasi.png", 1),
                 (1., "koneksi.png", 2),
@@ -888,6 +942,7 @@ fn main() {
                 app.tab = tab;
                 app.slide = tab as f64;
                 app.progress = p;
+                app.m.battery = Some((82, file == "charging.png"));
                 app.m.playing = file == "panel.png";
                 let s = cairo_image_surface_create(0, 530, app.bounds().1 as i32);
                 let c = cairo_create(s);
@@ -1017,4 +1072,54 @@ fn idle_opens_notifications() {
     assert_eq!(default_tab(false, false), 1);
     assert_eq!(default_tab(true, false), 0);
     assert_eq!(default_tab(true, true), 1);
+}
+
+fn rotate_record(angle: f64, playing: bool, dt: f64) -> f64 {
+    if playing {
+        (angle + dt * std::f64::consts::TAU / 1.8) % std::f64::consts::TAU
+    } else {
+        angle
+    }
+}
+#[test]
+fn spin_pause() {
+    let angle = rotate_record(0., true, 0.9);
+    assert!((angle - std::f64::consts::PI).abs() < 1e-8);
+    assert_eq!(rotate_record(angle, false, 1.), angle);
+}
+unsafe fn vinyl(c: P, angle: f64, k: Color) {
+    use std::f64::consts::{PI, TAU};
+    cairo_save(c);
+    cairo_translate(c, 501., 79.);
+    let disk = |r: f64, col: Color| pill(c, -r, -r, r * 2., r * 2., r, col, 1.);
+    disk(38., (0.23, 0.24, 0.26));
+    disk(37., (0.025, 0.025, 0.034));
+    for j in 0..10 {
+        let r = 15. + 2.2 * j as f64;
+        let arc = |start: f64, end: f64, w: f64, a: f64| {
+            cairo_new_path(c);
+            ink(c, WHITE, a);
+            cairo_set_line_width(c, w);
+            cairo_arc(c, 0., 0., r, start, end);
+            cairo_stroke(c);
+        };
+        arc(0., TAU, 0.8, 0.11);
+        for t in [angle - 0.8, angle - 0.8 + PI] {
+            arc(t, t + 0.55, 1.8, 0.09);
+            arc(t + 0.14, t + 0.32, 1.6, 0.16);
+        }
+    }
+    disk(13., k);
+    disk(3., DARK);
+    pill(
+        c,
+        8. * angle.cos() - 1.7,
+        8. * angle.sin() - 1.7,
+        3.4,
+        3.4,
+        1.7,
+        DARK,
+        0.85,
+    );
+    cairo_restore(c);
 }

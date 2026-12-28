@@ -2,13 +2,17 @@
 
 Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
 
-**[Unduh installer Nusa Island v1.8.1 (.deb)](downloads/nusa-island_1.8.1_amd64.deb)**
+**[Unduh installer Nusa Island v1.9.1 (.deb)](downloads/nusa-island_1.9.1_amd64.deb)**
 
-SHA-256 `2af4516e33edff0d2551098aefb4290b7a3df4ed6bcc68955a8cef87f1cc1203`
+SHA-256 `07c3fdc7708fee0ba68d9fbc3a77254595eb21aa986b635297d778a7c049a101`
 
 Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
 
 ![Mode ringkas](mini.png)
+
+![Saat pengisi daya terhubung](charging.png)
+
+Saat pengisi daya terhubung, ikon baterai menampilkan petir. Panjang cincin hijau mengikuti persentase baterai.
 
 ![Kontrol Spotify](panel.png)
 
@@ -19,7 +23,7 @@ Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau
 Tutup Nusa Island jika sedang berjalan. Buka terminal di folder tempat installer diunduh dan jalankan perintah berikut. APT akan memasang dependensi yang diperlukan.
 
 ```bash
-sudo apt install ./nusa-island_1.8.1_amd64.deb
+sudo apt install ./nusa-island_1.9.1_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -51,7 +55,7 @@ Opsi --preview menulis ulang enam PNG pratinjau di direktori aktif dengan data c
     install -Dm755 target/release/nusa-island package/usr/bin/nusa-island
     install -Dm644 nusa-island.desktop package/usr/share/applications/nusa-island.desktop
     install -Dm644 nusa-island.svg package/usr/share/icons/hicolor/scalable/apps/nusa-island.svg
-    dpkg-deb --root-owner-group --build package nusa-island_1.8.1_amd64.deb
+    dpkg-deb --root-owner-group --build package nusa-island_1.9.1_amd64.deb
 
 ## Halaman tambahan
 
@@ -74,3 +78,9 @@ Fitur tambahan menggunakan network-manager, bluez, blueman, rfkill, brightnessct
 ## Desain dan ikon
 
 Panel memakai garis pemisah tipis dan sakelar langsung untuk mengurangi jumlah kotak. Desain mengikuti panduan [Unslop](https://github.com/heydamir/unslop). Delapan ikon dibuat dengan [Generate Icons](https://github.com/sergiobanhos/generate-icons) dan digambar lewat Cairo di Rust. Buka [katalog ikon](icons/catalog.html) di peramban untuk melihat bentuknya.
+
+## Pemutar dan kecerahan v1.9.1
+
+Piringan hitam di kanan pemutar berputar saat lagu diputar dan berhenti di posisi terakhir saat dijeda.
+
+Di Kontrol cepat, geser slider matahari lalu lepaskan. Untuk layar internal, aplikasi membaca /sys/class/backlight dan menggunakan brightnessctl atau systemd-logind. Jika tidak ada lampu latar yang terdeteksi, aplikasi memakai xrandr dari paket x11-xserver-utils untuk meredupkan gambar monitor utama X11. Cara ini mengubah gamma, dapat memengaruhi profil warna dan tidak mengurangi daya lampu latar. Kembalikan ke 100% untuk menonaktifkan peredupan.

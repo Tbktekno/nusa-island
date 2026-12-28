@@ -16,7 +16,7 @@ pub struct Stats {
 fn read(path: impl AsRef<std::path::Path>) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
-fn query(args: &[&str]) -> String {
+pub(crate) fn query(args: &[&str]) -> String {
     Command::new("timeout")
         .arg("2")
         .args(args)
@@ -27,7 +27,7 @@ fn query(args: &[&str]) -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default()
 }
-fn percent(n: u64, d: u64) -> Option<u8> {
+pub(crate) fn percent(n: u64, d: u64) -> Option<u8> {
     if d == 0 {
         return None;
     }
@@ -155,12 +155,7 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
                     data.mic = query(&["pactl", "get-source-mute", "@DEFAULT_SOURCE@"])
                         .strip_prefix("Mute: ")
                         .and_then(state);
-                    let val = |cmd| {
-                        query(&["brightnessctl", "-c", "backlight", cmd])
-                            .parse::<u64>()
-                            .ok()
-                    };
-                    data.light = val("get").zip(val("max")).and_then(|(n, d)| percent(n, d));
+                    data.light = brightness::get();
                 }
                 _ => continue,
             }
@@ -428,13 +423,13 @@ pub fn adjust(a: &mut App, sound: bool, y: f64, commit: bool) {
                 let _ = tx.send(Event::Error);
             }
         });
-    } else if !sound && a.stats.light.is_some() {
-        a.stats.light = Some(v);
-        action(
-            a.tx.clone(),
-            "brightnessctl",
-            vec!["-c".into(), "backlight".into(), "set".into(), value],
-        );
+    } else if !sound {
+        let tx = a.tx.clone();
+        thread::spawn(move || {
+            if !brightness::set(v) {
+                let _ = tx.send(Event::Error);
+            }
+        });
         a.refresh = a.now() + 0.4;
     }
 }
