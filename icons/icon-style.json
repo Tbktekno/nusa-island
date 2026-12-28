@@ -1,0 +1,83 @@
+{
+  "name": "outline",
+  "grid": 24,
+  "live": 20,
+  "paint": "stroke",
+  "prefix": "ic",
+  "stroke": {
+    "width": 1.75,
+    "linecap": "round",
+    "linejoin": "round"
+  },
+  "radius": {
+    "outer": 2.5,
+    "inner": 1
+  },
+  "tones": {
+    "line": {
+      "fallbackOpacity": 1
+    }
+  },
+  "palette": {
+    "light": {
+      "default": {
+        "line": "#5E6676"
+      },
+      "hover": {
+        "line": "#2F3542"
+      },
+      "active": {
+        "line": "#3D4FE0"
+      },
+      "disabled": {
+        "line": "#B4BAC6"
+      }
+    },
+    "dark": {
+      "default": {
+        "line": "#A7AFBE"
+      },
+      "hover": {
+        "line": "#E2E5EB"
+      },
+      "active": {
+        "line": "#74E7BC"
+      },
+      "disabled": {
+        "line": "#5A6273"
+      }
+    }
+  },
+  "sizes": [
+    16,
+    20,
+    24
+  ],
+  "darkMode": "class",
+  "context": {
+    "font": "Sans, sans-serif",
+    "radius": 10,
+    "brand": "#227859",
+    "onBrand": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "sidebar": "#F4F5F8",
+    "text": "#1B1F27",
+    "border": "#E3E6EC",
+    "surfaceDark": "#15171A",
+    "sidebarDark": "#1C1F22",
+    "textDark": "#F7F8FA",
+    "borderDark": "#2A303C"
+  },
+  "rationale": [
+    {
+      "decision": "Garis 1.75 dan ujung bulat",
+      "because": "Kisi 24, cocok dengan tombol ringkas dan sudut panel",
+      "source": "src/main.rs"
+    },
+    {
+      "decision": "Grafit dan aksen status",
+      "because": "Kontras pada panel gelap",
+      "source": "src/controls.rs"
+    }
+  ]
+}

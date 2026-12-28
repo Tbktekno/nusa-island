@@ -1,3 +1,6 @@
+mod icons;
+use icons::{icon, Glyph};
+mod controls;
 mod native;
 mod services;
 use native::*;
@@ -30,6 +33,12 @@ fn accent(name: &str) -> Color {
     (0.47, 0.91, 0.84)
 }
 struct App {
+    stats: controls::Stats,
+    worker: Sender<usize>,
+    busy: bool,
+    refresh: f64,
+    control_until: f64,
+    pinned: bool,
     w: P,
     tx: Sender<Event>,
     rx: Receiver<Event>,
@@ -56,6 +65,7 @@ struct App {
 
     tab: usize,
     slide: f64,
+    adjusting: Option<(bool, u8)>,
     drag: Option<(f64, f64, f64)>,
     scroll: f64,
     until: f64,
@@ -140,14 +150,28 @@ fn mix(a: Color, b: Color, t: f64) -> Color {
     (a.0 * u + b.0 * t, a.1 * u + b.1 * t, a.2 * u + b.2 * t)
 }
 fn theme(media: Color, t: f64) -> (Color, Color) {
+    let palettes = [
+        (mix(DARK, media, 0.055), media),
+        ((0.1, 0.1, 0.1), (0.83, 0.83, 0.83)),
+        ((0.068, 0.087, 0.11), (0.38, 0.76, 1.)),
+        ((0.104, 0.091, 0.078), (1., 0.69, 0.38)),
+        ((0.083, 0.077, 0.105), (0.77, 0.67, 1.)),
+    ];
+    let i = (t as usize).min(3);
+    let f = (t - i as f64).clamp(0., 1.);
     (
-        mix(mix(DARK, media, 0.115), (0.14, 0.14, 0.14), t),
-        mix(media, (0.83, 0.83, 0.83), t),
+        mix(palettes[i].0, palettes[i + 1].0, f),
+        mix(palettes[i].1, palettes[i + 1].1, f),
     )
 }
 unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     let a = &*(data as *const App);
-    let (background, k) = theme(a.color, a.slide * a.ease() + default_tab(a.m.playing, a.notice()) as f64 * (1. - a.ease()));
+    let compact = theme(a.color, default_tab(a.m.playing, a.notice()) as f64);
+    let expanded = theme(a.color, a.slide);
+    let (background, k) = (
+        mix(compact.0, expanded.0, a.ease()),
+        mix(compact.1, expanded.1, a.ease()),
+    );
     let m = &a.m;
     cairo_save(c);
     cairo_set_operator(c, 0);
@@ -181,7 +205,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 $y as f64,
                 $w,
                 $s,
-                "Sans Bold 14px",
+                "Sans Semi-Bold 14px",
                 $color,
                 true,
             )
@@ -194,23 +218,43 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_translate(c, 65., 0.);
 
         if a.notice() {
-            txt!(98, 15, 144, &a.notes[0].1, "Bold 13", WHITE);
+            txt!(98, 15, 144, &a.notes[0].1, "Semi-Bold 13", WHITE);
         } else if m.playing {
             wave(c, a, 95., 24., 0.85, k);
-            let title = if m.title.is_empty() { "Memutar" } else { &m.title };
-            txt!(129, 15, 109, title, "Bold 13", WHITE);
+            let title = if m.title.is_empty() {
+                "Memutar"
+            } else {
+                &m.title
+            };
+            txt!(129, 15, 109, title, "Semi-Bold 13", WHITE);
         } else if let Some(level) = m.battery {
-            pill(c, 101., 17., 27., 14., 4., WHITE, 0.9);
-            pill(c, 102.5, 18.5, 24., 11., 2.5, background, 1.);
-            pill(c, 129., 21., 2., 6., 1., WHITE, 0.8);
-            let width = 21. * f64::from(level) / 100.;
-            if width > 0. {
+            pill(c, 104., 14., 14., 22., 3.5, WHITE, 0.9);
+            pill(c, 105.5, 15.5, 11., 19., 2., background, 1.);
+            pill(c, 108., 11., 6., 2., 1., WHITE, 0.8);
+            let height = 16. * f64::from(level) / 100.;
+            if height > 0. {
                 let color = if level <= 20 { (1., 0.45, 0.4) } else { WHITE };
-                pill(c, 104., 20., width, 8., width.min(4.) / 2., color, 1.);
+                pill(
+                    c,
+                    107.,
+                    33. - height,
+                    8.,
+                    height,
+                    height.min(3.) / 2.,
+                    color,
+                    1.,
+                );
             }
-            txt!(140, 15, 72, &format!("{level}%"), "Bold 13", WHITE);
+            txt!(127, 15, 72, &format!("{level}%"), "Semi-Bold 13", WHITE);
         } else {
-            txt!(98, 15, 140, &format!("{} notifikasi", a.notes.len()), "Bold 13", WHITE);
+            txt!(
+                98,
+                15,
+                140,
+                &format!("{} notifikasi", a.notes.len()),
+                "Semi-Bold 13",
+                WHITE
+            );
         }
         if !a.notes.is_empty() {
             pill(c, 243., 21., 6., 6., 3., k, 1.)
@@ -227,15 +271,18 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_translate(c, 265. - 300. * SCALE, 0.);
         cairo_scale(c, SCALE, SCALE);
 
-        txt!(46, 10, 76, &m.clock, "Bold 20", WHITE);
+        txt!(46, 10, 76, &m.clock, "Semi-Bold 20", WHITE);
         txt!(125, 15, 132, &m.date, "13", MUTED);
-        btn!(466, 13, 42, "⌃", WHITE);
+        let heading = if a.error > a.now() && a.tab >= 2 {
+            "Aksi gagal"
+        } else {
+            ["Musik", "Notifikasi", "Koneksi", "Sistem", "Kontrol cepat"][a.tab]
+        };
+        label(c, 212., 14., 176, heading, "Sans Semi-Bold 14px", k, true);
         btn!(512, 13, 42, "×", MUTED);
         cairo_save(c);
         cairo_translate(c, -560. * a.slide, 0.);
-        pill(c, 40., 44., 520., 67., 20., k, 0.105);
-        pill(c, 50., 53., 49., 49., 14., k, 1.);
-        wave(c, a, 59., 77., 1.16, DARK);
+        wave(c, a, 56., 77., 1.45, k);
         let name = m.id.split('.').next().unwrap_or("");
         txt!(
             112,
@@ -246,7 +293,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             } else {
                 &m.title
             },
-            "Bold 18",
+            "Semi-Bold 18",
             WHITE
         );
         let sub = if a.spotify_error > a.now() {
@@ -257,19 +304,18 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             "Periksa pemutar atau audio".into()
         } else if !m.playing {
             if m.artist.is_empty() {
-                "Klik untuk membuka Spotify".into()
+                "Buka Spotify".into()
             } else {
-                format!("{}  ·  Klik untuk membuka Spotify", m.artist)
+                format!("{}  ·  Buka Spotify", m.artist)
             }
         } else if m.artist.is_empty() {
-            name.to_uppercase()
+            name.to_string()
         } else {
-            format!("{}   ·   {}", name.to_uppercase(), m.artist)
+            format!("{}   ·   {}", name.to_string(), m.artist)
         };
         txt!(112, 82, 420, &sub, "Medium 13", k);
         cairo_save(c);
         cairo_translate(c, 53., -28.);
-        pill(c, 14., 146., 176., 46., 23., WHITE, 0.06);
         pill(c, 79., 146., 46., 46., 23., k, 1.);
         for (x, dir, col) in [(46., -1., WHITE), (102., 1., DARK), (158., 1., WHITE)] {
             if x == 102. && m.playing {
@@ -292,23 +338,23 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_restore(c);
         cairo_save(c);
         cairo_translate(c, 137., -28.);
-        pill(c, 203., 146., 183., 46., 23., WHITE, 0.055);
         btn!(205, 160, 47, "−", WHITE);
         btn!(252, 160, 85, &m.volume, k);
         btn!(337, 160, 47, "+", WHITE);
 
         cairo_restore(c);
         cairo_translate(c, 560., 0.);
-        pill(c, 40., 44., 520., 67., 20., k, 0.105);
+        icon(c, Glyph::Bell, 66., 76., k);
+        pill(c, 52., 112., 496., 1., 0., WHITE, 0.10);
         if let Some((app, msg)) = a.notes.get(a.page) {
-            txt!(58, 53, 368, app, "Medium 13", k);
-            txt!(58, 75, 444, msg, "Bold 16", WHITE);
+            txt!(96, 53, 368, app, "Medium 13", k);
+            txt!(96, 75, 400, msg, "Semi-Bold 16", WHITE);
             btn!(504, 67, 44, "›", k);
         } else {
             txt!(
-                58,
+                96,
                 67,
-                480,
+                440,
                 if a.offline {
                     "Akses D-Bus tidak tersedia"
                 } else if a.quiet {
@@ -321,28 +367,35 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             )
         }
         txt!(
-            48,
+            52,
             132,
             192,
             &format!("Notifikasi  ·  {}", a.notes.len()),
-            "Bold 14",
+            "Semi-Bold 14",
             WHITE
         );
         for (x, t) in [
             (245., if a.quiet { "Lanjut" } else { "Jeda" }),
             (341., "Hapus"),
-            (437., "Semua"),
+            (437., "Kosongkan"),
         ] {
-            pill(c, x, 122., 90., 38., 19., WHITE, 0.065);
             btn!(x, 132, 90, t, if x == 245. { k } else { WHITE });
         }
         cairo_restore(c);
-        for i in 0..2 {
-            let f = 1. - (a.slide - i as f64).abs();
+        for page in 2..=4 {
+            if (page as f64 - a.slide).abs() < 1. {
+                cairo_save(c);
+                cairo_translate(c, 560. * (page as f64 - a.slide), 0.);
+                controls::paint(c, a, page, k);
+                cairo_restore(c);
+            }
+        }
+        for i in 0..5 {
+            let f = 1. - (a.slide - i as f64).abs().min(1.);
             let width = 6. + 12. * f;
             pill(
                 c,
-                286. + 28. * i as f64 - width / 2.,
+                244. + 28. * i as f64 - width / 2.,
                 174.,
                 width,
                 6.,
@@ -366,6 +419,13 @@ unsafe extern "C" fn press(_: P, e: P, d: P) -> i32 {
     gdk_event_get_button(e, &mut b);
     if b == 1 {
         a.drag = Some((x, y, a.slide));
+        if a.open && a.tab == 4 && a.slide > 3.97 {
+            let (x, y) = layout_point(true, x, y);
+            if let Some(sound) = controls::slider(x, y) {
+                controls::adjust(a, sound, y, false);
+                gtk_widget_queue_draw(a.w);
+            }
+        }
     }
     1
 }
@@ -375,7 +435,12 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
         let (mut x, mut y) = (0., 0.);
         gdk_event_get_coords(e, &mut x, &mut y);
         if a.open {
-            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., 1.);
+            if let Some((sound, _)) = a.adjusting {
+                controls::adjust(a, sound, y / SCALE, false);
+                gtk_widget_queue_draw(a.w);
+                return 1;
+            }
+            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., 4.);
             gtk_widget_queue_draw(a.w);
         }
     }
@@ -393,7 +458,7 @@ unsafe extern "C" fn scroll(_: P, e: P, d: P) -> i32 {
         a.scroll = if dir == 1 || dir == 3 { 1. } else { -1. };
     }
     if a.scroll.abs() >= 0.55 {
-        a.tab = (a.scroll > 0.) as usize;
+        a.tab = controls::next(a.tab, a.scroll > 0.);
         a.scroll = 0.;
         a.until = a.now() + 0.32;
     }
@@ -425,8 +490,13 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     let Some((sx, sy, _)) = a.drag.take() else {
         return 0;
     };
+    if let Some((sound, _)) = a.adjusting {
+        controls::adjust(a, sound, y / SCALE, true);
+        gtk_widget_queue_draw(a.w);
+        return 1;
+    }
     if a.open && (sx - x).abs() > 40. {
-        a.tab = (sx > x) as usize;
+        a.tab = controls::next(a.tab, sx > x);
         return 1;
     }
     if (sy - y).abs() > 10. || (sx - x).abs() > 10. {
@@ -455,13 +525,17 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     if y < 43. {
         if x > 510. {
             gtk_main_quit()
-        } else {
+        } else if (46. ..122.).contains(&x) {
             collapse(a)
         }
     } else if y >= 165. {
-        if (261. ..339.).contains(&x) {
-            a.tab = (x >= 300.) as usize;
+        if (230. ..370.).contains(&x) {
+            a.tab = ((x - 230.) / 28.) as usize;
         }
+    } else if (a.tab as f64 - a.slide).abs() > 0.03 {
+        return 1;
+    } else if a.tab >= 2 {
+        controls::click_panel(a, x, y);
     } else if a.tab == 0
         && (118. ..164.).contains(&y)
         && ((67. ..243.).contains(&x) || (340. ..523.).contains(&x))
@@ -548,6 +622,7 @@ unsafe fn watch_buttons() -> P {
 unsafe fn collapse(a: &mut App) {
     a.open = false;
     a.drag = None;
+    a.adjusting = None;
     if !a.buttons.is_null() {
         XCloseDisplay(a.buttons);
         a.buttons = null_mut();
@@ -604,7 +679,7 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     if hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0 {
         a.hide_at = now + AUTO_HIDE_DELAY;
     }
-    let visible = now < a.hide_at || a.notice();
+    let visible = a.pinned || now < a.hide_at || a.notice();
     if !visible && a.open {
         collapse(a);
     }
@@ -637,7 +712,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     if a.open && outside(a) {
         collapse(a);
     }
-    let mut dirty = a.m.playing && a.shown > 0.;
+    let mut dirty = a.m.playing && a.shown > 0. && (a.progress < 1. || a.slide < 1.);
 
     if a.drag.is_none() && a.slide != a.tab as f64 {
         let delta = a.tab as f64 - a.slide;
@@ -651,8 +726,37 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     while let Ok(ev) = a.rx.try_recv() {
         dirty = true;
         match ev {
+            Event::Stats(page, data) => {
+                a.busy = false;
+                if page == a.tab {
+                    if page == 2 || page == 4 {
+                        a.stats.airplane = data.airplane;
+                        a.stats.wifi = data.wifi;
+                        a.stats.bt = data.bt;
+                    }
+                    match page {
+                        2 => {
+                            a.stats.wifi = data.wifi;
+                            a.stats.bt = data.bt;
+                            a.stats.network = data.network
+                        }
+                        3 => {
+                            a.stats.temp = data.temp;
+                            a.stats.cpu = data.cpu;
+                            a.stats.ram = data.ram;
+                            a.stats.uptime = data.uptime
+                        }
+                        _ => {
+                            a.stats.mic = data.mic;
+                            a.stats.light = data.light
+                        }
+                    }
+                } else {
+                    a.refresh = 0.;
+                }
+            }
             Event::Status(m) => {
-                if a.open && m.playing != a.m.playing && a.drag.is_none() {
+                if a.open && a.tab < 2 && m.playing != a.m.playing && a.drag.is_none() {
                     a.tab = default_tab(m.playing, a.notice());
                 }
                 a.m = m;
@@ -672,6 +776,10 @@ unsafe extern "C" fn tick(d: P) -> i32 {
                 }
             }
         }
+    }
+    if a.open && a.tab >= 2 && !a.busy && a.now() >= a.refresh {
+        a.busy = a.worker.send(a.tab).is_ok();
+        a.refresh = a.now() + 1.5;
     }
     let moving = update_visibility(a, dt);
     let target = accent(if !a.open && a.notice() {
@@ -704,6 +812,12 @@ fn main() {
         let (tx, rx) = channel();
         let now = Instant::now();
         let mut app = Box::new(App {
+            stats: Default::default(),
+            worker: controls::worker(tx.clone()),
+            busy: false,
+            refresh: 0.,
+            control_until: 0.,
+            pinned: false,
             w: null_mut(),
             tx,
             rx,
@@ -730,6 +844,7 @@ fn main() {
 
             tab: 0,
             slide: 0.,
+            adjusting: None,
             drag: None,
             scroll: 0.,
             until: 0.,
@@ -750,9 +865,30 @@ fn main() {
                 .push(("Telegram".into(), "Rapat dimulai 10 menit lagi".into()));
             app.color = accent("spotify");
 
-            for (p, file) in [(0., "mini.png"), (1., "panel.png"), (1., "notifikasi.png")] {
-                app.slide = if file == "notifikasi.png" { 1. } else { 0. };
+            app.stats = controls::Stats {
+                airplane: Some(false),
+                wifi: Some(true),
+                network: "Rumah 5G".into(),
+                bt: Some(false),
+                temp: Some(52),
+                cpu: Some(24),
+                ram: Some(61),
+                uptime: "Aktif 3 jam 28 menit".into(),
+                mic: Some(false),
+                light: Some(70),
+            };
+            for (p, file, tab) in [
+                (0., "mini.png", 1),
+                (1., "panel.png", 0),
+                (1., "notifikasi.png", 1),
+                (1., "koneksi.png", 2),
+                (1., "sistem.png", 3),
+                (1., "kontrol.png", 4),
+            ] {
+                app.tab = tab;
+                app.slide = tab as f64;
                 app.progress = p;
+                app.m.playing = file == "panel.png";
                 let s = cairo_image_surface_create(0, 530, app.bounds().1 as i32);
                 let c = cairo_create(s);
                 draw(null_mut(), c, d);

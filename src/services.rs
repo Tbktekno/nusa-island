@@ -17,6 +17,7 @@ pub struct Media {
     pub date: String,
 }
 pub enum Event {
+    Stats(usize, crate::controls::Stats),
     Status(Media),
     Notice(String, String),
     Offline,
@@ -174,8 +175,10 @@ fn system_battery(root: &std::path::Path) -> Option<u8> {
     for entry in std::fs::read_dir(root).ok()?.flatten() {
         let dir = entry.path();
         let read = |key: &str| std::fs::read_to_string(dir.join(key)).unwrap_or_default();
-        if read("type").trim() != "Battery" || read("scope").trim() == "Device"
-            || read("present").trim() == "0" {
+        if read("type").trim() != "Battery"
+            || read("scope").trim() == "Device"
+            || read("present").trim() == "0"
+        {
             continue;
         }
         if let Ok(level @ 0..=100) = read("capacity").trim().parse::<u8>() {
@@ -184,4 +187,28 @@ fn system_battery(root: &std::path::Path) -> Option<u8> {
     }
     batteries.sort();
     batteries.first().map(|(_, level)| *level)
+}
+
+#[test]
+fn battery_reading() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("nusa-test-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    assert_eq!(system_battery(&root), None);
+    let bat = root.join("BAT0");
+    fs::create_dir(&bat).unwrap();
+    fs::write(bat.join("type"), "Battery\n").unwrap();
+    for (raw, expected) in [
+        ("82\n", Some(82)),
+        ("0", Some(0)),
+        ("101", None),
+        ("invalid", None),
+    ] {
+        fs::write(bat.join("capacity"), raw).unwrap();
+        assert_eq!(system_battery(&root), expected);
+    }
+    fs::write(bat.join("capacity"), "65").unwrap();
+    fs::write(bat.join("scope"), "Device").unwrap();
+    assert_eq!(system_battery(&root), None);
+    fs::remove_dir_all(root).unwrap();
 }

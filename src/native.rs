@@ -101,3 +101,11 @@ extern "C" {
     pub fn gdk_device_get_position(device: P, screen: *mut P, x: *mut i32, y: *mut i32);
     pub fn cairo_region_contains_point(region: P, x: i32, y: i32) -> i32;
 }
+extern "C" {
+    pub fn cairo_new_sub_path(c: P);
+    pub fn cairo_set_line_cap(c: P, v: i32);
+    pub fn cairo_set_line_join(c: P, v: i32);
+    pub fn cairo_set_line_width(c: P, w: f64);
+    pub fn cairo_stroke(c: P);
+    pub fn cairo_curve_to(c: P, x: f64, y: f64, x1: f64, y1: f64, x2: f64, y2: f64);
+}

@@ -2,9 +2,9 @@
 
 Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
 
-**[Unduh installer Nusa Island v1.4.1 (.deb)](https://raw.githubusercontent.com/Tbktekno/nusa-island/main/downloads/nusa-island_1.4.1_amd64.deb)**
+**[Unduh installer Nusa Island v1.8.1 (.deb)](downloads/nusa-island_1.8.1_amd64.deb)**
 
-SHA-256 `9549251bcc0b9451cca9ccb310182b76923f85e74a691adc566e5fc74dbfd4e2`
+SHA-256 `2af4516e33edff0d2551098aefb4290b7a3df4ed6bcc68955a8cef87f1cc1203`
 
 Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
 
@@ -19,22 +19,22 @@ Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau
 Tutup Nusa Island jika sedang berjalan. Buka terminal di folder tempat installer diunduh dan jalankan perintah berikut. APT akan memasang dependensi yang diperlukan.
 
 ```bash
-sudo apt install ./nusa-island_1.4.1_amd64.deb
+sudo apt install ./nusa-island_1.8.1_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
 
 ## Cara menggunakan
 
-Saat tidak ada musik yang diputar atau lagu dijeda, klik judul di mode ringkas atau kartu lagu di halaman musik untuk membuka Spotify yang sudah terpasang. Klik jam untuk memperluas panel. Pintasan ini tidak memulai pemutaran otomatis.
+Saat musik berhenti atau dijeda, panel membuka notifikasi. Mode ringkas menampilkan baterai dan jam, atau jumlah notifikasi dan jam jika baterai tidak tersedia. Geser ke kanan ke halaman musik lalu klik kartu lagu untuk membuka Spotify.
 
 Panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau diperluas. Kembali sebelum jeda berakhir untuk membatalkannya. Arahkan kursor ke tepi paling atas di tengah monitor utama untuk menampilkan kembali mode ringkas. Notifikasi baru yang diterima akan menampilkan panel selama empat detik.
 
-Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 530 × 168 piksel logis. Seret ke kiri untuk notifikasi dan ke kanan untuk musik. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
+Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 530 × 168 piksel logis. Seret ke kiri atau kanan untuk berpindah satu halaman. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
 
 - Pemutar MPRIS yang sedang bermain mendapat prioritas. Tombol tengah mengubah status putar. Tombol di sampingnya berpindah lagu jika pemutar mendukung. Warna mengikuti nama aplikasi melalui palet bawaan. Gelombang dekoratif mengikuti status putar.
 - Klik persentase untuk membisukan atau mengaktifkan suara. Tombol plus dan minus mengubah volume perangkat keluaran utama sebesar 5 poin persentase. PulseAudio dapat mengizinkan volume di atas 100%.
-- Klik baris notifikasi untuk melihat item berikutnya. Hapus membuang item terpilih dan Semua mengosongkan daftar. Jeda menghentikan penambahan item di Nusa. Notifikasi sistem tetap berjalan. Judul dapat terlihat di layar selama empat detik. Nusa membaca panggilan Notify lewat dbus-monitor dan hanya menyimpan hingga 20 pasangan aplikasi dan judul di RAM. Kebijakan D-Bus dapat membatasi akses.
+- Klik baris notifikasi untuk melihat item berikutnya. Hapus membuang item terpilih dan Kosongkan mengosongkan daftar. Jeda menghentikan penambahan item di Nusa. Notifikasi sistem tetap berjalan. Judul dapat terlihat di layar selama empat detik. Nusa membaca panggilan Notify lewat dbus-monitor dan hanya menyimpan hingga 20 pasangan aplikasi dan judul di RAM. Kebijakan D-Bus dapat membatasi akses.
 - Periksa pemutar dengan playerctl -l dan perangkat suara dengan pactl info. Spotify web biasanya terdeteksi sebagai browser.
 
 ## Kompilasi
@@ -46,9 +46,31 @@ Kode aplikasi Rust 2021 dengan FFI GTK 3, Cairo dan Pango. Gunakan Rust 1.85 ata
     cargo build --release
     ./target/release/nusa-island
 
-Opsi --preview menulis ulang mini.png, panel.png dan notifikasi.png di direktori aktif dengan data contoh. Untuk membuat paket dari direktori sumber, jalankan setelah build
+Opsi --preview menulis ulang enam PNG pratinjau di direktori aktif dengan data contoh. Untuk membuat paket dari direktori sumber, jalankan setelah build
 
     install -Dm755 target/release/nusa-island package/usr/bin/nusa-island
     install -Dm644 nusa-island.desktop package/usr/share/applications/nusa-island.desktop
     install -Dm644 nusa-island.svg package/usr/share/icons/hicolor/scalable/apps/nusa-island.svg
-    dpkg-deb --root-owner-group --build package nusa-island_1.4.1_amd64.deb
+    dpkg-deb --root-owner-group --build package nusa-island_1.8.1_amd64.deb
+
+## Halaman tambahan
+
+Pilih titik di bawah panel atau geser antarhalaman Musik, Notifikasi, Koneksi, Sistem, dan Kontrol cepat.
+
+![Koneksi](koneksi.png)
+
+Klik Wi-Fi atau Bluetooth untuk menyalakan atau mematikan radio. Mematikan radio memutus koneksi aktif. Tombol bawah membuka pengaturan jaringan Cinnamon dan Blueman.
+
+![Sistem](sistem.png)
+
+Suhu adalah nilai tertinggi dari sensor CPU atau SoC yang dikenali di sysfs. CPU menampilkan rata-rata pemakaian antarsampel, RAM dihitung dari MemAvailable. Tanda — berarti data belum tersedia. Tombol Monitor sistem membuka GNOME System Monitor.
+
+![Kontrol cepat](kontrol.png)
+
+Klik Wi-Fi, Bluetooth, atau Mikrofon untuk mengubah status. Pesawat memakai rfkill untuk memblokir semua radio. Mematikannya membuka semua blokir perangkat lunak, termasuk yang sudah ada sebelumnya. Audio membuka pengaturan suara. Tetap tampil menonaktifkan auto-hide selama sesi ini. Klik atau seret slider kiri untuk kecerahan (10–100%) dan kanan untuk volume (0–100%). Lepaskan untuk menerapkan nilai. Mengatur volume di atas nol juga membuka senyap.
+
+Fitur tambahan menggunakan network-manager, bluez, blueman, rfkill, brightnessctl dan gnome-system-monitor. APT biasanya memasang paket rekomendasi ini. Ketersediaan bergantung pada perangkat, izin pengguna dan sesi Cinnamon. Pratinjau memakai data contoh.
+
+## Desain dan ikon
+
+Panel memakai garis pemisah tipis dan sakelar langsung untuk mengurangi jumlah kotak. Desain mengikuti panduan [Unslop](https://github.com/heydamir/unslop). Delapan ikon dibuat dengan [Generate Icons](https://github.com/sergiobanhos/generate-icons) dan digambar lewat Cairo di Rust. Buka [katalog ikon](icons/catalog.html) di peramban untuk melihat bentuknya.

@@ -1,0 +1,80 @@
+{
+  "name": "nusa-icons",
+  "style": "outline",
+  "framework": "svg",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "wifi",
+      "label": "Wi-Fi",
+      "group": "nusa",
+      "tags": [
+        "wifi"
+      ],
+      "component": "WifiIcon"
+    },
+    {
+      "name": "bluetooth",
+      "label": "Bluetooth",
+      "group": "nusa",
+      "tags": [
+        "bluetooth"
+      ],
+      "component": "BluetoothIcon"
+    },
+    {
+      "name": "mic",
+      "label": "Mikrofon",
+      "group": "nusa",
+      "tags": [
+        "mic"
+      ],
+      "component": "MicIcon"
+    },
+    {
+      "name": "sun",
+      "label": "Kecerahan",
+      "group": "nusa",
+      "tags": [
+        "sun"
+      ],
+      "component": "SunIcon"
+    },
+    {
+      "name": "heat",
+      "label": "Suhu",
+      "group": "nusa",
+      "tags": [
+        "heat"
+      ],
+      "component": "HeatIcon"
+    },
+    {
+      "name": "chip",
+      "label": "Prosesor",
+      "group": "nusa",
+      "tags": [
+        "chip"
+      ],
+      "component": "ChipIcon"
+    },
+    {
+      "name": "memory",
+      "label": "Memori",
+      "group": "nusa",
+      "tags": [
+        "memory"
+      ],
+      "component": "MemoryIcon"
+    },
+    {
+      "name": "bell",
+      "label": "Notifikasi",
+      "group": "nusa",
+      "tags": [
+        "bell"
+      ],
+      "component": "BellIcon"
+    }
+  ]
+}

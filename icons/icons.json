@@ -1,0 +1,137 @@
+{
+  "package": {
+    "name": "nusa-icons",
+    "version": "1.0.0"
+  },
+  "framework": "svg",
+  "style": "./icon-style.json",
+  "icons": [
+    {
+      "name": "wifi",
+      "label": "Wi-Fi",
+      "group": "nusa",
+      "tags": [
+        "wifi"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M3 8 C8 3 16 3 21 8 M6 12 C9 8.5 15 8.5 18 12 M9 15.5 C10.5 14 13.5 14 15 15.5 M12 19 L12 19.3"
+        }
+      ]
+    },
+    {
+      "name": "bluetooth",
+      "label": "Bluetooth",
+      "group": "nusa",
+      "tags": [
+        "bluetooth"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M6 7 L17.5 17.5 L11 21 L11 3 L17.5 6.5 L6 17"
+        }
+      ]
+    },
+    {
+      "name": "mic",
+      "label": "Mikrofon",
+      "group": "nusa",
+      "tags": [
+        "mic"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M9 6 C9 2 15 2 15 6 L15 11 C15 15 9 15 9 11 Z M5 11 C5 20 19 20 19 11 M12 18 L12 21"
+        }
+      ]
+    },
+    {
+      "name": "sun",
+      "label": "Kecerahan",
+      "group": "nusa",
+      "tags": [
+        "sun"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M12 3 L12 4.5 M12 19.5 L12 21 M3 12 L4.5 12 M19.5 12 L21 12 M5.5 5.5 L6.5 6.5 M17.5 17.5 L18.5 18.5 M5.5 18.5 L6.5 17.5 M17.5 6.5 L18.5 5.5"
+        },
+        {
+          "type": "circle",
+          "tone": "line",
+          "cx": 12,
+          "cy": 12,
+          "r": 4.2
+        }
+      ]
+    },
+    {
+      "name": "heat",
+      "label": "Suhu",
+      "group": "nusa",
+      "tags": [
+        "heat"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M9.5 13 L9.5 5.5 C9.5 2.2 14.5 2.2 14.5 5.5 L14.5 13 C18 16 16 21 12 21 C8 21 6 16 9.5 13 Z M12 15 L12 17 M18 6 L20 6 M18 10 L19 10"
+        }
+      ]
+    },
+    {
+      "name": "chip",
+      "label": "Prosesor",
+      "group": "nusa",
+      "tags": [
+        "chip"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M8 6 L16 6 C17.5 6 18 6.5 18 8 L18 16 C18 17.5 17.5 18 16 18 L8 18 C6.5 18 6 17.5 6 16 L6 8 C6 6.5 6.5 6 8 6 Z M9 3 L9 6 M15 3 L15 6 M9 18 L9 21 M15 18 L15 21 M3 9 L6 9 M3 15 L6 15 M18 9 L21 9 M18 15 L21 15 M10 10 L14 10 L14 14 L10 14 Z"
+        }
+      ]
+    },
+    {
+      "name": "memory",
+      "label": "Memori",
+      "group": "nusa",
+      "tags": [
+        "memory"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M3 8 C3 6 4 6 5 6 L19 6 C21 6 21 7 21 8 L21 16 L3 16 Z M7 10 L7 12 M12 10 L12 12 M17 10 L17 12 M6 16 L6 19 M10 16 L10 19 M14 16 L14 19 M18 16 L18 19"
+        }
+      ]
+    },
+    {
+      "name": "bell",
+      "label": "Notifikasi",
+      "group": "nusa",
+      "tags": [
+        "bell"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "tone": "line",
+          "d": "M5 17 C3 17 6 15 6 12 L6 10 C6 2 18 2 18 10 L18 12 C18 15 21 17 19 17 Z M12 3 L12 4 M10 20 C11 21 13 21 14 20"
+        }
+      ]
+    }
+  ]
+}
