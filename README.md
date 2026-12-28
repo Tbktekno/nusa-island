@@ -6,6 +6,8 @@ Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari 
 
 SHA-256 `07c3fdc7708fee0ba68d9fbc3a77254595eb21aa986b635297d778a7c049a101`
 
+Untuk pembaruan melalui terminal, lihat [panduan APT](apt/README.md). Instalasi lewat APT memerlukan publikasi pertama yang berhasil di GitHub Actions.
+
 Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
 
 ![Mode ringkas](mini.png)

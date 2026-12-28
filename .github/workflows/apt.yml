@@ -1,0 +1,66 @@
+name: Nusa Island APT
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - package/DEBIAN/control
+
+permissions:
+  contents: read
+concurrency:
+  group: nusa-apt
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxi-dev dpkg-dev gnupg
+          rustup default stable
+          bash apt/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: dist
+      - name: Sign APT metadata
+        run: bash apt/publish.sh
+        env:
+          APT_FINGERPRINT: ${{ vars.APT_FINGERPRINT }}
+          APT_PRIVATE_KEY: ${{ secrets.APT_PRIVATE_KEY }}
+          APT_PASSPHRASE: ${{ secrets.APT_PASSPHRASE }}
+      - run: bash apt/check.sh
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
