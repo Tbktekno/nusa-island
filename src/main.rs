@@ -147,7 +147,7 @@ fn theme(media: Color, t: f64) -> (Color, Color) {
 }
 unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     let a = &*(data as *const App);
-    let (background, k) = theme(a.color, a.slide * a.ease());
+    let (background, k) = theme(a.color, a.slide * a.ease() + default_tab(a.m.playing, a.notice()) as f64 * (1. - a.ease()));
     let m = &a.m;
     cairo_save(c);
     cairo_set_operator(c, 0);
@@ -193,21 +193,25 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_save(c);
         cairo_translate(c, 65., 0.);
 
-        wave(c, a, 95., 24., 0.85, k);
-        let title = if a.notice() {
-            &a.notes[0].1
-        } else if a.spotify_error > a.now() {
-            "Spotify gagal"
-        } else if a.launch_until > a.now() && !m.playing {
-            "Membuka…"
-        } else if m.title.is_empty() && !m.playing {
-            "Buka Spotify"
-        } else if m.title.is_empty() {
-            "Memutar"
+        if a.notice() {
+            txt!(98, 15, 144, &a.notes[0].1, "Bold 13", WHITE);
+        } else if m.playing {
+            wave(c, a, 95., 24., 0.85, k);
+            let title = if m.title.is_empty() { "Memutar" } else { &m.title };
+            txt!(129, 15, 109, title, "Bold 13", WHITE);
+        } else if let Some(level) = m.battery {
+            pill(c, 101., 17., 27., 14., 4., WHITE, 0.9);
+            pill(c, 102.5, 18.5, 24., 11., 2.5, background, 1.);
+            pill(c, 129., 21., 2., 6., 1., WHITE, 0.8);
+            let width = 21. * f64::from(level) / 100.;
+            if width > 0. {
+                let color = if level <= 20 { (1., 0.45, 0.4) } else { WHITE };
+                pill(c, 104., 20., width, 8., width.min(4.) / 2., color, 1.);
+            }
+            txt!(140, 15, 72, &format!("{level}%"), "Bold 13", WHITE);
         } else {
-            &m.title
-        };
-        txt!(129, 15, 109, title, "Bold 13", WHITE);
+            txt!(98, 15, 140, &format!("{} notifikasi", a.notes.len()), "Bold 13", WHITE);
+        }
         if !a.notes.is_empty() {
             pill(c, 243., 21., 6., 6., 3., k, 1.)
         }
@@ -403,13 +407,11 @@ fn layout_point(open: bool, x: f64, y: f64) -> (f64, f64) {
         (x + 35., y)
     }
 }
-fn spotify_hit(open: bool, playing: bool, notice: bool, tab: usize, x: f64, y: f64) -> bool {
-    !playing
-        && if open {
-            tab == 0 && (40. ..560.).contains(&x) && (44. ..111.).contains(&y)
-        } else {
-            !notice && (229. ..338.).contains(&x) && (7. ..41.).contains(&y)
-        }
+fn default_tab(playing: bool, notice: bool) -> usize {
+    (!playing || notice) as usize
+}
+fn spotify_hit(open: bool, playing: bool, _notice: bool, tab: usize, x: f64, y: f64) -> bool {
+    open && !playing && tab == 0 && (40. ..560.).contains(&x) && (44. ..111.).contains(&y)
 }
 unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     let a = &mut *(d as *mut App);
@@ -444,10 +446,8 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         a.open = true;
         a.buttons = watch_buttons();
 
-        if a.notice() {
-            a.tab = 1;
-            a.slide = 1.;
-        }
+        a.tab = default_tab(a.m.playing, a.notice());
+        a.slide = a.tab as f64;
         a.toast = 0.;
         return 1;
     }
@@ -651,7 +651,12 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     while let Ok(ev) = a.rx.try_recv() {
         dirty = true;
         match ev {
-            Event::Status(m) => a.m = m,
+            Event::Status(m) => {
+                if a.open && m.playing != a.m.playing && a.drag.is_none() {
+                    a.tab = default_tab(m.playing, a.notice());
+                }
+                a.m = m;
+            }
             Event::Offline => a.offline = true,
             Event::SpotifyFailed => {
                 a.launch_until = 0.;
@@ -732,6 +737,7 @@ fn main() {
         let d = (&mut *app as *mut App).cast();
         if std::env::args().any(|s| s == "--preview") {
             app.m = Media {
+                battery: Some(82),
                 id: "spotify".into(),
                 title: "Langit Senja".into(),
                 artist: "Aruna".into(),
@@ -855,7 +861,7 @@ fn only_island_top_wakes_panel() {
 
 #[test]
 fn spotify_click_targets() {
-    assert!(spotify_hit(false, false, false, 0, 280., 24.));
+    assert!(!spotify_hit(false, false, false, 0, 280., 24.));
     assert!(spotify_hit(true, false, false, 0, 270., 75.));
     assert!(!spotify_hit(true, true, false, 0, 270., 75.));
     assert!(!spotify_hit(false, false, true, 0, 280., 24.));
@@ -868,4 +874,11 @@ fn scaled_targets() {
     assert_eq!(layout_point(false, 265., 24.), (300., 24.));
     let (x, y) = layout_point(true, 190., 65.);
     assert!(spotify_hit(true, false, false, 0, x, y));
+}
+
+#[test]
+fn idle_opens_notifications() {
+    assert_eq!(default_tab(false, false), 1);
+    assert_eq!(default_tab(true, false), 0);
+    assert_eq!(default_tab(true, true), 1);
 }
