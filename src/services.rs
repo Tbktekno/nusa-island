@@ -7,6 +7,7 @@ use std::{
 };
 #[derive(Default, Clone, PartialEq)]
 pub struct Media {
+    pub battery: Option<u8>,
     pub id: String,
     pub title: String,
     pub artist: String,
@@ -47,6 +48,7 @@ pub fn start(tx: Sender<Event>) -> Option<std::process::Child> {
     let out = tx.clone();
     thread::spawn(move || loop {
         let mut m = Media::default();
+        m.battery = system_battery(std::path::Path::new("/sys/class/power_supply"));
         let time = get("date", &["+%H:%M %d %m %Y"]);
         let t: Vec<_> = time.split_whitespace().collect();
         if t.len() == 4 {
@@ -165,4 +167,21 @@ pub fn launch_spotify(tx: Sender<Event>) {
         }
         let _ = tx.send(Event::SpotifyFailed);
     });
+}
+
+fn system_battery(root: &std::path::Path) -> Option<u8> {
+    let mut batteries = Vec::new();
+    for entry in std::fs::read_dir(root).ok()?.flatten() {
+        let dir = entry.path();
+        let read = |key: &str| std::fs::read_to_string(dir.join(key)).unwrap_or_default();
+        if read("type").trim() != "Battery" || read("scope").trim() == "Device"
+            || read("present").trim() == "0" {
+            continue;
+        }
+        if let Ok(level @ 0..=100) = read("capacity").trim().parse::<u8>() {
+            batteries.push((dir, level));
+        }
+    }
+    batteries.sort();
+    batteries.first().map(|(_, level)| *level)
 }
