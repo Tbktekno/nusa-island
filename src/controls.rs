@@ -343,14 +343,14 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
             .into_iter()
             .enumerate()
             {
-                let x = 52. + i as f64 * 176.;
-                icon(c, g, x + 12., 77., if i == 0 { k } else { MUTED });
-                text(x + 40., 50., 112, name, "Sans Medium 13px", MUTED);
+                let x = 52. + i as f64 * 172.;
+                gauge(c, g, x + 23., 76., a.gauges.0[i]);
+                text(x + 60., 50., 112, name, "Sans Medium 13px", MUTED);
                 let val = value
                     .map(|v| format!("{v}{unit}"))
                     .unwrap_or_else(|| "—".into());
                 text(
-                    x + 40.,
+                    x + 60.,
                     69.,
                     112,
                     &val,
@@ -615,4 +615,86 @@ fn quick_controls() {
     assert_eq!(airplane("blocked\nunblocked"), Some(false));
     assert_eq!(airplane("blocked"), Some(true));
     assert_eq!(airplane(""), None);
+}
+
+const GREEN: Color = (0.24, 0.91, 0.52);
+const YELLOW: Color = (1., 0.85, 0.21);
+const RED: Color = (1., 0.29, 0.28);
+
+fn gauge_color(v: f64) -> Color {
+    if v <= 60. {
+        mix(GREEN, YELLOW, ((v - 30.) / 30.).clamp(0., 1.))
+    } else {
+        mix(YELLOW, RED, ((v - 60.) / 30.).min(1.))
+    }
+}
+
+#[derive(Default)]
+pub struct Gauges([Option<f64>; 3]);
+impl Gauges {
+    pub fn update(&mut self, s: &Stats, dt: f64) -> bool {
+        let mut changed = false;
+        for (shown, raw) in
+            self.0
+                .iter_mut()
+                .zip([s.temp, s.cpu.map(i32::from), s.ram.map(i32::from)])
+        {
+            let next = raw.map(|v| {
+                let target = f64::from(v.clamp(0, 100));
+                let old = shown.unwrap_or(target);
+                if (target - old).abs() < 0.05 {
+                    target
+                } else {
+                    old + (target - old) * (1. - (-14. * dt).exp())
+                }
+            });
+            changed |= *shown != next;
+            *shown = next;
+        }
+        changed
+    }
+}
+
+unsafe fn gauge(c: P, g: Glyph, x: f64, y: f64, value: Option<f64>) {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    cairo_save(c);
+    cairo_new_path(c);
+    cairo_set_line_width(c, 3.);
+    ink(c, WHITE, 0.13);
+    cairo_arc(c, x, y, 21., 0., TAU);
+    cairo_stroke(c);
+    let color = value.map(gauge_color).unwrap_or(MUTED);
+    if let Some(level) = value.filter(|v| *v > 0.) {
+        cairo_set_line_cap(c, 1);
+        ink(c, color, 1.);
+        cairo_arc(c, x, y, 21., -FRAC_PI_2, TAU * level / 100. - FRAC_PI_2);
+        cairo_stroke(c);
+    }
+    icon(c, g, x, y, color);
+    cairo_restore(c);
+}
+
+#[test]
+fn gauge_limits_and_motion() {
+    let mut s = Stats {
+        temp: Some(106),
+        cpu: Some(0),
+        ram: None,
+        ..Default::default()
+    };
+    let mut g = Gauges::default();
+    g.update(&s, 0.);
+    assert_eq!(g.0, [Some(100.), Some(0.), None]);
+    s.cpu = Some(100);
+    s.temp = None;
+    g.update(&s, 0.016);
+    assert!(matches!(g.0[1],Some(v) if v>0. && v<100.));
+    assert_eq!(g.0[0], None);
+    for _ in 0..60 {
+        g.update(&s, 0.016);
+    }
+    assert_eq!(g.0[1], Some(100.));
+    assert_eq!(gauge_color(15.), GREEN);
+    assert_eq!(gauge_color(60.), YELLOW);
+    assert_eq!(gauge_color(97.), RED);
 }

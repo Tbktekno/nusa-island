@@ -46,6 +46,7 @@ struct App {
     transparent: bool,
     save_failed: bool,
     stats: controls::Stats,
+    gauges: controls::Gauges,
     worker: Sender<usize>,
     light_worker: Sender<(u64, Option<u8>)>,
     light: brightness::Slider,
@@ -830,6 +831,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     if !matches!(a.adjusting, Some((false, _))) {
         dirty |= a.light.animate(dt);
     }
+    dirty |= a.gauges.update(&a.stats, dt);
     let old = a.glass_amount;
     a.glass_amount = (old + if a.glass { dt / 0.24 } else { -dt / 0.24 }).clamp(0., 1.);
     dirty |= old != a.glass_amount;
@@ -875,6 +877,7 @@ fn main() {
             transparent: true,
             save_failed: false,
             stats: Default::default(),
+            gauges: Default::default(),
             worker: controls::worker(tx.clone()),
             light_worker: brightness::worker(tx.clone()),
             light: Default::default(),
@@ -935,12 +938,13 @@ fn main() {
                 wifi: Some(true),
                 network: "Rumah 5G".into(),
                 bt: Some(false),
-                temp: Some(52),
+                temp: Some(60),
                 cpu: Some(24),
-                ram: Some(61),
+                ram: Some(92),
                 uptime: "Aktif 3 jam 28 menit".into(),
                 mic: Some(false),
             };
+            app.gauges.update(&app.stats, 0.);
             app.light.shown = Some(70.);
             for (p, file, tab) in [
                 (0., "mini.png", 1),

@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.10.1 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.10.1/nusa-island_1.10.1_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.10.1) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.10.3 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.10.3/nusa-island_1.10.3_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.10.3) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,8 +37,8 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo '6dbdfe77b53cdbef3833feff346d360be467f0bb479f778d35af54950e034103  nusa-island_1.10.1_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.10.1_amd64.deb
+echo 'd80b25bc642f036eff26ae52ffe12f57ed8ca7a014a99ca34315af821f24b190  nusa-island_1.10.3_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.10.3_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -87,6 +87,8 @@ Pilih titik di bawah panel atau geser antarhalaman Musik, Notifikasi, Koneksi, S
 Klik Wi-Fi atau Bluetooth untuk menyalakan atau mematikan radio. Mematikan radio memutus koneksi aktif. Tombol bawah membuka pengaturan jaringan Cinnamon dan Blueman.
 
 ![Sistem](sistem.png)
+
+Cincin suhu mencapai satu putaran pada 100 °C. CPU dan RAM mencapai satu putaran pada 100%. Seluruh busur dan ikon berubah serempak dari hijau ke kuning pada 60 lalu merah mulai 90. Skala warna ini hanya panduan visual. Angka suhu tetap menunjukkan nilai sensor meski melebihi 100 °C.
 
 Suhu adalah nilai tertinggi dari sensor CPU atau SoC yang dikenali di sysfs. CPU menampilkan rata-rata pemakaian antarsampel, RAM dihitung dari MemAvailable. Tanda — berarti data belum tersedia. Tombol Monitor sistem membuka GNOME System Monitor.
 
