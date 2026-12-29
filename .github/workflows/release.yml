@@ -1,0 +1,48 @@
+name: Publish verified installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'downloads/*.deb'
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify installer and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^Version: //p' package/DEBIAN/control)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          deb="nusa-island_${version}_amd64.deb"
+          cd downloads
+          test "$(dpkg-deb -f "$deb" Package)" = nusa-island
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          test "$(dpkg-deb -f "$deb" Version)" = "$version"
+          sha256sum "$deb" > SHA256SUMS
+          grep -Fq "$(cat SHA256SUMS)" ../README.md
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Skipping."
+            exit 0
+          fi
+          gh release create "$tag" "$deb" SHA256SUMS --target "$GITHUB_SHA" --latest \
+            --title "Nusa Island $tag" --generate-notes \
+            --notes "Linux Mint Cinnamon 22.x · X11 · amd64
+
+          Unduh \`$deb\` dan \`SHA256SUMS\` ke folder yang sama, lalu jalankan
+
+          \`\`\`bash
+          sha256sum -c SHA256SUMS && sudo apt install ./$deb
+          \`\`\`
+
+          [Panduan pembaruan lewat APT](https://github.com/Tbktekno/nusa-island#instal-lewat-apt)"
