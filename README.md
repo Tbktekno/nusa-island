@@ -1,14 +1,59 @@
 # Nusa Island
 
-Panel desktop berbasis Rust untuk mengontrol musik, volume, dan notifikasi dari tepi atas layar Linux Mint.
+Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer Nusa Island v1.9.3 (.deb)](downloads/nusa-island_1.9.3_amd64.deb)**
+**[Unduh installer v1.10.1 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.10.1/nusa-island_1.10.1_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.10.1) · [Instal lewat APT](#instal-lewat-apt)
 
-SHA-256 `3ffbfc515cdb10f3fd479a868bd200df20b5957e0bc9556cce80d798219a13cc`
+![Pemutar musik dengan tema Liquid Glass](glass.png)
 
-Untuk pembaruan melalui terminal, lihat [panduan APT](apt/README.md). Instalasi lewat APT memerlukan publikasi pertama yang berhasil di GitHub Actions.
+## Instal lewat APT
 
-Ditujukan untuk Linux Mint Cinnamon 22.x dengan sesi X11 dan prosesor Intel atau AMD 64-bit.
+Pilih cara ini untuk menerima pembaruan melalui Update Manager atau terminal. Jika sebelumnya memasang berkas .deb, jalankan langkah ini sekali untuk mendaftarkan sumber APT tanpa menghapus aplikasi.
+
+```bash
+sudo apt install curl gnupg gpgv
+curl -fsSL https://tbktekno.github.io/nusa-island/install.sh -o nusa-install.sh && less nusa-install.sh
+```
+
+Periksa isi skrip dan cocokkan nilai `expected` dengan fingerprint publik `ED3D94AB540E8282E04BB0F692D22023B5020D38`. Tekan **Q** untuk keluar dari pembaca, lalu jalankan
+
+```bash
+bash nusa-install.sh
+apt-cache policy nusa-island
+```
+
+Pastikan daftar versi memuat `tbktekno.github.io/nusa-island`. Jika hanya muncul `/var/lib/dpkg/status`, periksa kembali hasil instalasi dan pesan dari `sudo apt update`.
+
+Untuk memperbarui Nusa Island saja, jalankan
+
+```bash
+sudo apt update && sudo apt install --only-upgrade nusa-island
+```
+
+Tutup dan buka kembali Nusa Island setelah pembaruan.
+
+## Instal manual dari GitHub Releases
+
+Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
+
+```bash
+echo '6dbdfe77b53cdbef3833feff346d360be467f0bb479f778d35af54950e034103  nusa-island_1.10.1_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.10.1_amd64.deb
+```
+
+Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
+
+## Pengaturan tema
+
+Klik ikon roda gigi di sebelah × saat panel terbuka. Pilih Default atau Liquid Glass dengan klik atau tombol panah kiri dan kanan. Esc menutup pengaturan. Pilihan tersimpan di $XDG_CONFIG_HOME/nusa-island/theme atau ~/.config/nusa-island/theme.
+
+![Pengaturan tema](settings.png)
+
+Liquid Glass memburamkan area di belakang panel memakai XComposite. Opasitas lapisan kaca mulai dari 60%. Seret slider untuk memilih 10–100% atau gunakan panah atas dan bawah. Pilihan tersimpan di samping berkas tema. Teks dan ikon tetap tajam. Jika latar jendela tidak tersedia, efek blur dapat hilang. Tanpa compositor X11, latar tetap solid.
+
+![Uji blur pada latar berpola](blur.png)
+
+## Mode ringkas
 
 ![Mode ringkas](mini.png)
 
@@ -20,19 +65,9 @@ Saat pengisi daya terhubung, ikon baterai menampilkan petir. Panjang cincin hija
 
 ![Halaman notifikasi](notifikasi.png)
 
-## Instalasi dan pembaruan
-
-Tutup Nusa Island jika sedang berjalan. Buka terminal di folder tempat installer diunduh dan jalankan perintah berikut. APT akan memasang dependensi yang diperlukan.
-
-```bash
-sudo apt install ./nusa-island_1.9.3_amd64.deb
-```
-
-Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
-
 ## Cara menggunakan
 
-Saat musik berhenti atau dijeda, panel membuka notifikasi. Mode ringkas menampilkan baterai dan jam, atau jumlah notifikasi dan jam jika baterai tidak tersedia. Geser ke kanan ke halaman musik lalu klik kartu lagu untuk membuka Spotify.
+Saat musik berhenti atau dijeda, panel membuka notifikasi. Mode ringkas menampilkan baterai dan jam, atau jumlah notifikasi dan jam jika baterai tidak tersedia. Geser ke kanan ke halaman musik lalu klik judul lagu untuk membuka Spotify.
 
 Panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau diperluas. Kembali sebelum jeda berakhir untuk membatalkannya. Arahkan kursor ke tepi paling atas di tengah monitor utama untuk menampilkan kembali mode ringkas. Notifikasi baru yang diterima akan menampilkan panel selama empat detik.
 
@@ -42,22 +77,6 @@ Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul ber
 - Volume diatur melalui slider kanan di Kontrol Cepat. Piringan hitam tetap terlihat dan diam saat tidak ada lagu.
 - Klik baris notifikasi untuk melihat item berikutnya. Hapus membuang item terpilih dan Kosongkan mengosongkan daftar. Jeda menghentikan penambahan item di Nusa. Notifikasi sistem tetap berjalan. Judul dapat terlihat di layar selama empat detik. Nusa membaca panggilan Notify lewat dbus-monitor dan hanya menyimpan hingga 20 pasangan aplikasi dan judul di RAM. Kebijakan D-Bus dapat membatasi akses.
 - Periksa pemutar dengan playerctl -l dan perangkat suara dengan pactl info. Spotify web biasanya terdeteksi sebagai browser.
-
-## Kompilasi
-
-Kode aplikasi Rust 2021 dengan FFI GTK 3, Cairo dan Pango. Gunakan Rust 1.85 atau lebih baru dan Cargo. Di Mint 22 pasang dependensi dengan
-
-    sudo apt install build-essential libgtk-3-dev libxi-dev playerctl pulseaudio-utils dbus-bin
-    cargo test
-    cargo build --release
-    ./target/release/nusa-island
-
-Opsi --preview menulis ulang enam PNG pratinjau di direktori aktif dengan data contoh. Untuk membuat paket dari direktori sumber, jalankan setelah build
-
-    install -Dm755 target/release/nusa-island package/usr/bin/nusa-island
-    install -Dm644 nusa-island.desktop package/usr/share/applications/nusa-island.desktop
-    install -Dm644 nusa-island.svg package/usr/share/icons/hicolor/scalable/apps/nusa-island.svg
-    dpkg-deb --root-owner-group --build package nusa-island_1.9.3_amd64.deb
 
 ## Halaman tambahan
 
@@ -81,8 +100,19 @@ Fitur tambahan menggunakan network-manager, bluez, blueman, rfkill, brightnessct
 
 Panel memakai garis pemisah tipis dan sakelar langsung untuk mengurangi jumlah kotak. Desain mengikuti panduan [Unslop](https://github.com/heydamir/unslop). Delapan ikon dibuat dengan [Generate Icons](https://github.com/sergiobanhos/generate-icons) dan digambar lewat Cairo di Rust. Buka [katalog ikon](icons/catalog.html) di peramban untuk melihat bentuknya.
 
-## Pemutar dan kecerahan v1.9.3
+## Pemutar dan kecerahan
 
 Piringan hitam di kanan pemutar berputar saat lagu diputar dan berhenti di posisi terakhir saat dijeda.
 
 Di Kontrol cepat, geser slider matahari lalu lepaskan. Untuk layar internal, aplikasi membaca /sys/class/backlight dan menggunakan brightnessctl atau systemd-logind. Jika tidak ada lampu latar yang terdeteksi, aplikasi memakai xrandr dari paket x11-xserver-utils untuk meredupkan gambar monitor utama X11. Cara ini mengubah gamma, dapat memengaruhi profil warna dan tidak mengurangi daya lampu latar. Kembalikan ke 100% untuk menonaktifkan peredupan.
+
+## Kompilasi
+
+Kode aplikasi Rust 2021 dengan FFI GTK 3, Cairo dan Pango. Gunakan Rust 1.85 atau lebih baru dan Cargo. Di Mint 22 pasang dependensi dengan
+
+    sudo apt install build-essential libgtk-3-dev libxi-dev libxcomposite1 playerctl pulseaudio-utils dbus-bin
+    cargo test
+    cargo build --release
+    ./target/release/nusa-island
+
+Untuk menguji dan membuat paket di folder `dist/`, jalankan `bash apt/build.sh`. Opsi `--preview` menulis ulang PNG pratinjau dengan data contoh. Lihat [panduan publikasi APT](apt/README.md) untuk pemelihara repo.

@@ -1,6 +1,7 @@
 fn main() {
     for lib in [
         "X11.so.6",
+        "Xcomposite.so.1",
         "Xi.so.6",
         "gtk-3.so.0",
         "gdk-3.so.0",

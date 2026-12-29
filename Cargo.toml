@@ -1,6 +1,6 @@
 [package]
 name = "nusa-island"
-version = "1.9.3"
+version = "1.10.1"
 edition = "2021"
 
 [profile.release]

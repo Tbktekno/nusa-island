@@ -1,5 +1,7 @@
+mod blur;
 mod brightness;
 mod icons;
+mod settings;
 use icons::{icon, Glyph};
 mod controls;
 mod native;
@@ -34,6 +36,15 @@ fn accent(name: &str) -> Color {
     (0.47, 0.91, 0.84)
 }
 struct App {
+    settings: P,
+    settings_open: bool,
+    opacity: u8,
+    opacity_drag: bool,
+    backdrop: blur::Backdrop,
+    glass: bool,
+    glass_amount: f64,
+    transparent: bool,
+    save_failed: bool,
     stats: controls::Stats,
     worker: Sender<usize>,
     light_worker: Sender<(u64, Option<u8>)>,
@@ -185,8 +196,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     cairo_translate(c, 0., offset(a));
     outline(c, a);
     cairo_clip(c);
-    ink(c, background, 1.);
-    cairo_paint(c);
+    settings::surface(c, a, background, k);
     macro_rules! txt {
         ($x:expr,$y:expr,$w:expr,$s:expr,$font:expr,$color:expr) => {
             label(
@@ -329,6 +339,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             ["Musik", "Notifikasi", "Koneksi", "Sistem", "Kontrol cepat"][a.tab]
         };
         label(c, 212., 14., 176, heading, "Sans Semi-Bold 14px", k, true);
+        settings::gear(c, 487., 23.);
         btn!(512, 13, 42, "×", MUTED);
         cairo_save(c);
         cairo_translate(c, -560. * a.slide, 0.);
@@ -569,6 +580,8 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     if y < 43. {
         if x > 510. {
             gtk_main_quit()
+        } else if (464. ..510.).contains(&x) {
+            settings::show(a, d);
         } else if (46. ..122.).contains(&x) {
             collapse(a)
         }
@@ -701,7 +714,7 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     if hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0 {
         a.hide_at = now + AUTO_HIDE_DELAY;
     }
-    let visible = a.pinned || now < a.hide_at || a.notice();
+    let visible = a.settings_open || a.pinned || now < a.hide_at || a.notice();
     if !visible && a.open {
         collapse(a);
     }
@@ -817,7 +830,11 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     if !matches!(a.adjusting, Some((false, _))) {
         dirty |= a.light.animate(dt);
     }
+    let old = a.glass_amount;
+    a.glass_amount = (old + if a.glass { dt / 0.24 } else { -dt / 0.24 }).clamp(0., 1.);
+    dirty |= old != a.glass_amount;
     let moving = update_visibility(a, dt);
+    dirty |= blur::refresh(a);
     let target = accent(if !a.open && a.notice() {
         &a.notes[0].0
     } else {
@@ -848,6 +865,15 @@ fn main() {
         let (tx, rx) = channel();
         let now = Instant::now();
         let mut app = Box::new(App {
+            settings: null_mut(),
+            settings_open: false,
+            opacity: 60,
+            opacity_drag: false,
+            backdrop: Default::default(),
+            glass: false,
+            glass_amount: 0.,
+            transparent: true,
+            save_failed: false,
             stats: Default::default(),
             worker: controls::worker(tx.clone()),
             light_worker: brightness::worker(tx.clone()),
@@ -920,6 +946,7 @@ fn main() {
                 (0., "mini.png", 1),
                 (0., "charging.png", 1),
                 (1., "panel.png", 0),
+                (1., "glass.png", 0),
                 (1., "notifikasi.png", 1),
                 (1., "koneksi.png", 2),
                 (1., "sistem.png", 3),
@@ -930,7 +957,9 @@ fn main() {
                 app.slide = tab as f64;
                 app.progress = p;
                 app.m.battery = Some((82, file == "charging.png"));
-                app.m.playing = file == "panel.png";
+                app.glass = file == "glass.png";
+                app.glass_amount = if app.glass { 1. } else { 0. };
+                app.m.playing = file == "panel.png" || app.glass;
                 if file == "idle.png" {
                     app.m.id.clear();
                     app.m.artist.clear();
@@ -947,6 +976,13 @@ fn main() {
                 cairo_destroy(c);
                 cairo_surface_destroy(s)
             }
+            app.glass = true;
+            let s = cairo_image_surface_create(0, 444, 340);
+            let c = cairo_create(s);
+            settings::draw_settings(null_mut(), c, d);
+            assert_eq!(cairo_surface_write_to_png(s, c"settings.png".as_ptr()), 0);
+            cairo_destroy(c);
+            cairo_surface_destroy(s);
             return;
         }
         std::env::set_var("GDK_BACKEND", "x11");
@@ -955,6 +991,10 @@ fn main() {
         app.w = w;
         let screen = gtk_widget_get_screen(w);
         let visual = gdk_screen_get_rgba_visual(screen);
+        app.transparent = !visual.is_null() && gdk_screen_is_composited(screen) != 0;
+        app.glass = settings::load();
+        app.opacity = settings::opacity();
+        app.glass_amount = if app.glass { 1. } else { 0. };
         if !visual.is_null() {
             gtk_widget_set_visual(w, visual)
         }
