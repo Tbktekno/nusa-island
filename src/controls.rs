@@ -9,9 +9,9 @@ pub struct Stats {
     pub mic: Option<bool>,
 
     pub cpu: Option<u8>,
+    pub cores: Vec<Option<u64>>,
     pub ram: Option<u8>,
     pub temp: Option<i32>,
-    pub uptime: String,
 }
 fn read(path: impl AsRef<std::path::Path>) -> String {
     fs::read_to_string(path).unwrap_or_default()
@@ -133,6 +133,10 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
                         .into();
                 }
                 3 => {
+                    data.cores = frequencies(
+                        &read("/proc/cpuinfo"),
+                        std::path::Path::new("/sys/devices/system/cpu"),
+                    );
                     data.ram = memory(&read("/proc/meminfo"));
                     data.temp = temperature();
                     if let Some(new) = cpu_time() {
@@ -142,13 +146,6 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
                                 percent(total.saturating_sub(new.1.saturating_sub(old.1)), total)
                         }
                         previous = Some(new);
-                    }
-                    if let Some(t) = read("/proc/uptime")
-                        .split('.')
-                        .next()
-                        .and_then(|n| n.parse::<u64>().ok())
-                    {
-                        data.uptime = format!("Aktif {} jam {} menit", t / 3600, t / 60 % 60)
                     }
                 }
                 4 => {
@@ -177,6 +174,10 @@ pub fn click_panel(a: &mut App, x: f64, y: f64) {
         return;
     }
     let s = &a.stats;
+    if a.tab == 3 {
+        a.core_page = core_nav(a.core_page, s.cores.len(), x, y);
+        return;
+    }
     let target = if a.tab == 4 {
         if !(48. ..348.).contains(&x) || !(44. ..160.).contains(&y) {
             return;
@@ -209,7 +210,6 @@ pub fn click_panel(a: &mut App, x: f64, y: f64) {
         },
         (2, true, false) => &["cinnamon-settings", "network"],
         (2, true, true) => &["blueman-manager"],
-        (3, true, true) => &["gnome-system-monitor"],
         (4, false, false) if s.mic.is_some() => {
             &["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"]
         }
@@ -362,8 +362,7 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                     },
                 );
             }
-            text(52., 131., 232, &s.uptime, "Sans 14px", MUTED);
-            link(320., "Monitor sistem");
+            core_row(c, a, k);
         }
         _ => {}
     }
@@ -697,4 +696,161 @@ fn gauge_limits_and_motion() {
     assert_eq!(gauge_color(15.), GREEN);
     assert_eq!(gauge_color(60.), YELLOW);
     assert_eq!(gauge_color(97.), RED);
+}
+
+fn frequencies(info: &str, root: &std::path::Path) -> Vec<Option<u64>> {
+    let mut cores = std::collections::BTreeMap::new();
+    for block in info.split("\n\n") {
+        let field = |key: &str| {
+            block
+                .lines()
+                .filter_map(|l| l.split_once(':'))
+                .find(|(k, _)| k.trim() == key)
+                .map(|(_, v)| v.trim())
+        };
+        let Some(cpu) = field("processor").and_then(|v| v.parse::<u32>().ok()) else {
+            continue;
+        };
+        let dir = root.join(format!("cpu{cpu}"));
+        let topology = |name: &str, key: &str| {
+            field(key)
+                .and_then(|v| v.parse::<u32>().ok())
+                .or_else(|| read(dir.join("topology").join(name)).trim().parse().ok())
+        };
+        let socket = topology("physical_package_id", "physical id").unwrap_or(0);
+        let core = topology("core_id", "core id");
+        let khz = ["cpuinfo_cur_freq", "scaling_cur_freq"]
+            .into_iter()
+            .find_map(|file| {
+                read(dir.join("cpufreq").join(file))
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+            })
+            .or_else(|| {
+                field("cpu MHz")?
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v > 0.)
+                    .map(|v| (v * 1000.).round() as u64)
+            });
+        let entry = cores
+            .entry((socket, core.is_none(), core.unwrap_or(cpu)))
+            .or_insert(None);
+        *entry = (*entry).max(khz);
+    }
+    cores.into_values().collect()
+}
+pub const PER_PAGE: usize = 4;
+fn core_nav(page: usize, count: usize, x: f64, y: f64) -> usize {
+    let last = count.saturating_sub(1) / PER_PAGE;
+    if y < 113. {
+        page.min(last)
+    } else if x < 86. {
+        page.saturating_sub(1).min(last)
+    } else if x >= 514. {
+        (page + 1).min(last)
+    } else {
+        page.min(last)
+    }
+}
+unsafe fn core_row(c: P, a: &App, k: Color) {
+    let cores = &a.stats.cores;
+    if cores.is_empty() {
+        label(
+            c,
+            52.,
+            130.,
+            496,
+            "Frekuensi core belum tersedia",
+            "Sans 14px",
+            MUTED,
+            true,
+        );
+        return;
+    }
+    let start = a.core_page * PER_PAGE;
+    if cores.len() > PER_PAGE {
+        for (x, dir, active) in [
+            (62., -1., start > 0),
+            (538., 1., start + PER_PAGE < cores.len()),
+        ] {
+            cairo_save(c);
+            ink(c, k, if active { 1. } else { 0.28 });
+            cairo_set_line_cap(c, 1);
+            cairo_set_line_join(c, 1);
+            cairo_set_line_width(c, 2.);
+            cairo_new_path(c);
+            cairo_move_to(c, x - dir * 3., 132.);
+            cairo_line_to(c, x + dir * 3., 138.);
+            cairo_line_to(c, x - dir * 3., 144.);
+            cairo_stroke(c);
+            cairo_restore(c);
+        }
+    }
+    let count = (cores.len() - start).min(PER_PAGE);
+    for (i, v) in cores.iter().skip(start).take(PER_PAGE).enumerate() {
+        let x = 300. + (i as f64 - count as f64 / 2.) * 106. + 15.;
+        let id = start + i;
+        cairo_save(c);
+        cairo_translate(c, x, 138.);
+        ink(c, k, 1.);
+        cairo_set_line_width(c, 1.5);
+        cairo_set_line_cap(c, 1);
+        path(c, -10., -10., 20., 20., 4.);
+        cairo_stroke(c);
+        for side in [-1., 1.] {
+            for pin in [-5., 0., 5.] {
+                cairo_move_to(c, pin, side * 10.);
+                cairo_line_to(c, pin, side * 13.);
+                cairo_move_to(c, side * 10., pin);
+                cairo_line_to(c, side * 13., pin);
+            }
+        }
+        cairo_stroke(c);
+        label(
+            c,
+            -10.,
+            -8.,
+            20,
+            &id.to_string(),
+            if id < 100 {
+                "Sans Bold 12px"
+            } else {
+                "Sans Bold 10px"
+            },
+            k,
+            true,
+        );
+        cairo_restore(c);
+        let speed = v
+            .map(|n| format!("{:.1} GHz", n as f64 / 1_000_000.))
+            .unwrap_or_else(|| "—".into());
+        label(
+            c,
+            x + 21.,
+            128.,
+            72,
+            &speed,
+            "Sans Semi-Bold 15px",
+            WHITE,
+            false,
+        );
+    }
+}
+#[test]
+fn core_navigation() {
+    assert_eq!(core_nav(0, 4, 536., 134.), 0);
+    assert_eq!(core_nav(0, 5, 536., 134.), 1);
+    assert_eq!(core_nav(1, 5, 62., 134.), 0);
+    assert_eq!(core_nav(0, 8, 536., 66.), 0);
+}
+#[test]
+fn core_frequencies() {
+    let info="processor: 0\ncore id: 0\ncpu MHz: 400.0\n\nprocessor: 1\ncore id: 1\ncpu MHz: 2040.1\n\nprocessor: 2\ncore id: 1\ncpu MHz: 2200\n\nprocessor: 3\nphysical id: 1\ncore id: 0";
+    assert_eq!(
+        frequencies(info, std::path::Path::new("/dev/null")),
+        vec![Some(400000), Some(2200000), None]
+    );
 }

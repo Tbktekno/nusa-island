@@ -46,6 +46,7 @@ struct App {
     transparent: bool,
     save_failed: bool,
     stats: controls::Stats,
+    core_page: usize,
     gauges: controls::Gauges,
     worker: Sender<usize>,
     light_worker: Sender<(u64, Option<u8>)>,
@@ -656,6 +657,7 @@ unsafe fn watch_buttons() -> P {
     d
 }
 unsafe fn collapse(a: &mut App) {
+    a.core_page = 0;
     a.open = false;
     a.drag = None;
     a.adjusting = None;
@@ -785,8 +787,11 @@ unsafe extern "C" fn tick(d: P) -> i32 {
                         3 => {
                             a.stats.temp = data.temp;
                             a.stats.cpu = data.cpu;
+                            a.stats.cores = data.cores;
+                            a.core_page = a
+                                .core_page
+                                .min(a.stats.cores.len().saturating_sub(1) / controls::PER_PAGE);
                             a.stats.ram = data.ram;
-                            a.stats.uptime = data.uptime
                         }
                         _ => {
                             a.stats.mic = data.mic;
@@ -826,7 +831,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
             }
         }
         a.busy = a.worker.send(a.tab).is_ok();
-        a.refresh = a.now() + 1.5;
+        a.refresh = a.now() + if a.tab == 3 { 1. } else { 1.5 };
     }
     if !matches!(a.adjusting, Some((false, _))) {
         dirty |= a.light.animate(dt);
@@ -877,6 +882,7 @@ fn main() {
             transparent: true,
             save_failed: false,
             stats: Default::default(),
+            core_page: 0,
             gauges: Default::default(),
             worker: controls::worker(tx.clone()),
             light_worker: brightness::worker(tx.clone()),
@@ -940,8 +946,10 @@ fn main() {
                 bt: Some(false),
                 temp: Some(60),
                 cpu: Some(24),
+                cores: [400, 3200, 1800, 2400, 800, 3200, 1500, 3000]
+                    .map(|v| Some(v * 1000))
+                    .to_vec(),
                 ram: Some(92),
-                uptime: "Aktif 3 jam 28 menit".into(),
                 mic: Some(false),
             };
             app.gauges.update(&app.stats, 0.);
@@ -954,9 +962,11 @@ fn main() {
                 (1., "notifikasi.png", 1),
                 (1., "koneksi.png", 2),
                 (1., "sistem.png", 3),
+                (1., "cores.png", 3),
                 (1., "kontrol.png", 4),
                 (1., "idle.png", 0),
             ] {
+                app.core_page = usize::from(file == "cores.png");
                 app.tab = tab;
                 app.slide = tab as f64;
                 app.progress = p;

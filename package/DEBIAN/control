@@ -1,9 +1,9 @@
 Package: nusa-island
-Version: 1.10.3
+Version: 1.11.1
 Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: Nusa Island <nusa@localhost>
 Depends: libxcomposite1, libxi6, libx11-6, libc6 (>= 2.34), libgtk-3-0t64 | libgtk-3-0, playerctl, pulseaudio-utils, dbus-bin, coreutils
-Recommends: x11-xserver-utils, rfkill, network-manager, bluez, blueman, brightnessctl, gnome-system-monitor
+Recommends: x11-xserver-utils, rfkill, network-manager, bluez, blueman, brightnessctl
 Description: Floating media and notification controls for X11 desktops

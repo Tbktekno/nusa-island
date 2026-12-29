@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.10.3 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.10.3/nusa-island_1.10.3_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.10.3) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.11.1 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.11.1/nusa-island_1.11.1_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.11.1) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,8 +37,8 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo 'd80b25bc642f036eff26ae52ffe12f57ed8ca7a014a99ca34315af821f24b190  nusa-island_1.10.3_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.10.3_amd64.deb
+echo 'b68d9a7f15050dccb77ffa4cf1cc22f91ada8035e6db8dac7a157b83a363c9a9  nusa-island_1.11.1_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.11.1_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -88,15 +88,19 @@ Klik Wi-Fi atau Bluetooth untuk menyalakan atau mematikan radio. Mematikan radio
 
 ![Sistem](sistem.png)
 
+Ikon chip bernomor di bawah indikator Sistem menampilkan frekuensi setiap core. Klik panah kiri atau kanan untuk melihat empat core berikutnya atau sebelumnya. Nusa membaca frekuensi sekitar sekali per detik dari `cpuinfo_cur_freq`, lalu `scaling_cur_freq` atau `/proc/cpuinfo` jika diperlukan. Nilai bisa berupa estimasi driver. Thread pada satu core fisik dikelompokkan berdasarkan soket dan ID core, dengan frekuensi tertinggi yang dilaporkan. Jika topologi tidak tersedia, setiap CPU logis ditampilkan terpisah.
+
+![Contoh frekuensi per core](cores.png)
+
 Cincin suhu mencapai satu putaran pada 100 °C. CPU dan RAM mencapai satu putaran pada 100%. Seluruh busur dan ikon berubah serempak dari hijau ke kuning pada 60 lalu merah mulai 90. Skala warna ini hanya panduan visual. Angka suhu tetap menunjukkan nilai sensor meski melebihi 100 °C.
 
-Suhu adalah nilai tertinggi dari sensor CPU atau SoC yang dikenali di sysfs. CPU menampilkan rata-rata pemakaian antarsampel, RAM dihitung dari MemAvailable. Tanda — berarti data belum tersedia. Tombol Monitor sistem membuka GNOME System Monitor.
+Suhu adalah nilai tertinggi dari sensor CPU atau SoC yang dikenali di sysfs. CPU menampilkan rata-rata pemakaian antarsampel, RAM dihitung dari MemAvailable. Tanda — berarti data belum tersedia.
 
 ![Kontrol cepat](kontrol.png)
 
 Klik Wi-Fi, Bluetooth, atau Mikrofon untuk mengubah status. Pesawat memakai rfkill untuk memblokir semua radio. Mematikannya membuka semua blokir perangkat lunak, termasuk yang sudah ada sebelumnya. Audio membuka pengaturan suara. Tetap tampil menonaktifkan auto-hide selama sesi ini. Klik atau seret slider kiri untuk kecerahan (10–100%) dan kanan untuk volume (0–100%). Lepaskan untuk menerapkan nilai. Mengatur volume di atas nol juga membuka senyap.
 
-Fitur tambahan menggunakan network-manager, bluez, blueman, rfkill, brightnessctl dan gnome-system-monitor. APT biasanya memasang paket rekomendasi ini. Ketersediaan bergantung pada perangkat, izin pengguna dan sesi Cinnamon. Pratinjau memakai data contoh.
+Fitur tambahan menggunakan network-manager, bluez, blueman, rfkill, brightnessctl. APT biasanya memasang paket rekomendasi ini. Ketersediaan bergantung pada perangkat, izin pengguna dan sesi Cinnamon. Pratinjau memakai data contoh.
 
 ## Desain dan ikon
 
