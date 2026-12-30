@@ -122,7 +122,7 @@ impl Config {
 }
 #[test]
 fn migration() {
-    let d = env::temp_dir().join(format!("nusa-test-{}", std::process::id()));
+    let d = env::temp_dir().join(format!("nusa-config-test-{}", std::process::id()));
     fs::create_dir(&d).unwrap();
     fs::write(d.join("theme"), "glass\n").unwrap();
     fs::write(d.join("opacity"), "6").unwrap();
