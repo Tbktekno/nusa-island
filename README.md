@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.11.1 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.11.1/nusa-island_1.11.1_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.11.1) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.12.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.12.0/nusa-island_1.12.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.12.0) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,8 +37,8 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo 'b68d9a7f15050dccb77ffa4cf1cc22f91ada8035e6db8dac7a157b83a363c9a9  nusa-island_1.11.1_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.11.1_amd64.deb
+echo '64f5fc32d43f8489c42d1c7b837b44b8ef12674239360e4ce41b837adf5f2cc3  nusa-island_1.12.0_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.12.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -80,7 +80,7 @@ Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul ber
 
 ## Halaman tambahan
 
-Pilih titik di bawah panel atau geser antarhalaman Musik, Notifikasi, Koneksi, Sistem, dan Kontrol cepat.
+Pilih titik di bawah panel atau geser antarhalaman Musik, Notifikasi, Koneksi, Sistem, Kontrol cepat, dan Cuaca.
 
 ![Koneksi](koneksi.png)
 
@@ -122,3 +122,11 @@ Kode aplikasi Rust 2021 dengan FFI GTK 3, Cairo dan Pango. Gunakan Rust 1.85 ata
     ./target/release/nusa-island
 
 Untuk menguji dan membuat paket di folder `dist/`, jalankan `bash apt/build.sh`. Opsi `--preview` menulis ulang PNG pratinjau dengan data contoh. Lihat [panduan publikasi APT](apt/README.md) untuk pemelihara repo.
+
+## Cuaca
+
+![Contoh cuaca Bandung](cuaca.png)
+
+Pilih titik keenam dan klik **Aktifkan cuaca** untuk sesi ini. Ikon besar menunjukkan kondisi saat ini dan lima ikon kecil menunjukkan prakiraan tiap jam dalam waktu lokal kota. Klik area kota di kiri untuk menonaktifkan cuaca. Data diperbarui setiap 15 menit saat halaman terbuka.
+
+[IPinfo](https://ipinfo.io/) memperkirakan kota dari alamat IP publik. VPN atau jaringan seluler bisa menyebabkan lokasi meleset. Nusa mengirim koordinat perkiraan yang dibulatkan ke dua desimal ke [Open-Meteo](https://open-meteo.com/) untuk mengambil cuaca. Kedua layanan menerima IP koneksi. Data hanya disimpan dalam memori. Sumber cuaca [Open-Meteo, CC BY 4.0](https://open-meteo.com/en/license).

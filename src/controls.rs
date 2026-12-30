@@ -164,7 +164,7 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
 }
 pub fn next(i: usize, right: bool) -> usize {
     if right {
-        (i + 1).min(4)
+        (i + 1).min(5)
     } else {
         i.saturating_sub(1)
     }
@@ -244,7 +244,7 @@ fn metrics() {
 }
 #[test]
 fn limits() {
-    assert_eq!(next(4, true), 4);
+    assert_eq!(next(4, true), 5);
     assert_eq!(next(0, false), 0);
     assert_eq!(next(1, true), 2);
 }

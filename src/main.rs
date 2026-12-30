@@ -2,6 +2,7 @@ mod blur;
 mod brightness;
 mod icons;
 mod settings;
+mod weather;
 use icons::{icon, Glyph};
 mod controls;
 mod native;
@@ -36,6 +37,7 @@ fn accent(name: &str) -> Color {
     (0.47, 0.91, 0.84)
 }
 struct App {
+    weather: weather::Weather,
     settings: P,
     settings_open: bool,
     opacity: u8,
@@ -173,8 +175,9 @@ fn theme(media: Color, t: f64) -> (Color, Color) {
         ((0.068, 0.087, 0.11), (0.38, 0.76, 1.)),
         ((0.104, 0.091, 0.078), (1., 0.69, 0.38)),
         ((0.083, 0.077, 0.105), (0.77, 0.67, 1.)),
+        ((0.048, 0.095, 0.15), (0.38, 0.81, 1.)),
     ];
-    let i = (t as usize).min(3);
+    let i = (t as usize).min(4);
     let f = (t - i as f64).clamp(0., 1.);
     (
         mix(palettes[i].0, palettes[i + 1].0, f),
@@ -338,7 +341,14 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         let heading = if a.error > a.now() && a.tab >= 2 {
             "Aksi gagal"
         } else {
-            ["Musik", "Notifikasi", "Koneksi", "Sistem", "Kontrol cepat"][a.tab]
+            [
+                "Musik",
+                "Notifikasi",
+                "Koneksi",
+                "Sistem",
+                "Kontrol cepat",
+                "Cuaca",
+            ][a.tab]
         };
         label(c, 212., 14., 176, heading, "Sans Semi-Bold 14px", k, true);
         settings::gear(c, 487., 23.);
@@ -439,20 +449,24 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             btn!(x, 132, 90, t, if x == 245. { k } else { WHITE });
         }
         cairo_restore(c);
-        for page in 2..=4 {
+        for page in 2..=5 {
             if (page as f64 - a.slide).abs() < 1. {
                 cairo_save(c);
                 cairo_translate(c, 560. * (page as f64 - a.slide), 0.);
-                controls::paint(c, a, page, k);
+                if page == 5 {
+                    weather::paint(c, a, k)
+                } else {
+                    controls::paint(c, a, page, k);
+                }
                 cairo_restore(c);
             }
         }
-        for i in 0..5 {
+        for i in 0..6 {
             let f = 1. - (a.slide - i as f64).abs().min(1.);
             let width = 6. + 12. * f;
             pill(
                 c,
-                244. + 28. * i as f64 - width / 2.,
+                230. + 28. * i as f64 - width / 2.,
                 174.,
                 width,
                 6.,
@@ -476,7 +490,7 @@ unsafe extern "C" fn press(_: P, e: P, d: P) -> i32 {
     gdk_event_get_button(e, &mut b);
     if b == 1 {
         a.drag = Some((x, y, a.slide));
-        if a.open && a.tab == 4 && a.slide > 3.97 {
+        if a.open && a.tab == 4 && (a.slide - 4.).abs() < 0.03 {
             let (x, y) = layout_point(true, x, y);
             if let Some(sound) = controls::slider(x, y) {
                 controls::adjust(a, sound, y, false);
@@ -497,7 +511,7 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
                 gtk_widget_queue_draw(a.w);
                 return 1;
             }
-            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., 4.);
+            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., 5.);
             gtk_widget_queue_draw(a.w);
         }
     }
@@ -588,11 +602,13 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
             collapse(a)
         }
     } else if y >= 165. {
-        if (230. ..370.).contains(&x) {
-            a.tab = ((x - 230.) / 28.) as usize;
+        if (216. ..384.).contains(&x) {
+            a.tab = ((x - 216.) / 28.) as usize;
         }
     } else if (a.tab as f64 - a.slide).abs() > 0.03 {
         return 1;
+    } else if a.tab == 5 {
+        weather::click(a, x, y);
     } else if a.tab >= 2 {
         controls::click_panel(a, x, y);
     } else if a.tab == 0 && (118. ..164.).contains(&y) && (212. ..388.).contains(&x) {
@@ -801,6 +817,7 @@ unsafe extern "C" fn tick(d: P) -> i32 {
                     a.refresh = 0.;
                 }
             }
+            Event::Weather(data) => weather::finish(a, data),
             Event::Status(m) => {
                 if a.open && a.tab < 2 && m.playing != a.m.playing && a.drag.is_none() {
                     a.tab = default_tab(m.playing, a.notice());
@@ -823,7 +840,8 @@ unsafe extern "C" fn tick(d: P) -> i32 {
             }
         }
     }
-    if a.open && a.tab >= 2 && !a.busy && a.now() >= a.refresh {
+    weather::tick(a);
+    if a.open && (2..=4).contains(&a.tab) && !a.busy && a.now() >= a.refresh {
         if a.tab == 4 && a.light.polling_allowed() {
             let id = a.light.request(None);
             if a.light_worker.send((id, None)).is_err() {
@@ -872,6 +890,7 @@ fn main() {
         let (tx, rx) = channel();
         let now = Instant::now();
         let mut app = Box::new(App {
+            weather: Default::default(),
             settings: null_mut(),
             settings_open: false,
             opacity: 60,
@@ -954,6 +973,7 @@ fn main() {
             };
             app.gauges.update(&app.stats, 0.);
             app.light.shown = Some(70.);
+            app.weather = weather::preview();
             for (p, file, tab) in [
                 (0., "mini.png", 1),
                 (0., "charging.png", 1),
@@ -964,6 +984,7 @@ fn main() {
                 (1., "sistem.png", 3),
                 (1., "cores.png", 3),
                 (1., "kontrol.png", 4),
+                (1., "cuaca.png", 5),
                 (1., "idle.png", 0),
             ] {
                 app.core_page = usize::from(file == "cores.png");

@@ -17,6 +17,7 @@ pub struct Media {
     pub date: String,
 }
 pub enum Event {
+    Weather(Option<crate::weather::Forecast>),
     Light(u64, Option<u8>, bool),
     Stats(usize, crate::controls::Stats),
     Status(Media),
