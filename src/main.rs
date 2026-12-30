@@ -1,6 +1,7 @@
 mod blur;
 mod brightness;
 mod icons;
+mod interaction;
 mod settings;
 mod weather;
 use icons::{icon, Glyph};
@@ -70,7 +71,8 @@ struct App {
     color: Color,
     start: Instant,
     angle: f64,
-    last: Instant,
+    motion: interaction::Motion,
+    pipe: std::os::unix::net::UnixStream,
     toast: f64,
     error: f64,
     spotify_error: f64,
@@ -86,8 +88,6 @@ struct App {
     slide: f64,
     adjusting: Option<(bool, u8)>,
     drag: Option<(f64, f64, f64)>,
-    scroll: f64,
-    until: f64,
 }
 impl App {
     fn now(&self) -> f64 {
@@ -98,7 +98,13 @@ impl App {
         p * p * (3. - 2. * p)
     }
     fn bounds(&self) -> (f64, f64) {
-        (244. + 246. * self.ease(), 48. + 120. * self.ease())
+        {
+            let pulse = self.motion.pulse * (1. - self.ease());
+            (
+                244. + 246. * self.ease() + 32. * pulse,
+                48. + 120. * self.ease() + 6. * pulse,
+            )
+        }
     }
     fn notice(&self) -> bool {
         self.now() < self.toast && !self.notes.is_empty() && !self.quiet
@@ -201,7 +207,14 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     cairo_translate(c, 0., offset(a));
     outline(c, a);
     cairo_clip(c);
+    cairo_push_group(c);
     settings::surface(c, a, background, k);
+    if a.motion.hover > 0. {
+        outline(c, a);
+        ink(c, k, 0.5 * a.motion.hover);
+        cairo_set_line_width(c, 3.);
+        cairo_stroke(c);
+    }
     macro_rules! txt {
         ($x:expr,$y:expr,$w:expr,$s:expr,$font:expr,$color:expr) => {
             label(
@@ -237,7 +250,10 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_translate(c, 65., 0.);
 
         if a.notice() {
+            cairo_push_group(c);
             txt!(98, 15, 144, &a.notes[0].1, "Semi-Bold 13", WHITE);
+            cairo_pop_group_to_source(c);
+            cairo_paint_with_alpha(c, toast_alpha(a));
         } else if m.playing {
             wave(c, a, 95., 24., 0.85, k);
             let title = if m.title.is_empty() {
@@ -414,9 +430,22 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         icon(c, Glyph::Bell, 66., 76., k);
         pill(c, 52., 112., 496., 1., 0., WHITE, 0.10);
         if let Some((app, msg)) = a.notes.get(a.page) {
+            let entrance = if a.notice() {
+                smooth((4. + a.now() - a.toast) / 0.22)
+            } else {
+                1.
+            };
+            cairo_save(c);
+            let scale = 0.96 + 0.04 * entrance;
+            cairo_translate(c, 300. * (1. - scale), 76. * (1. - scale));
+            cairo_scale(c, scale, scale);
+            cairo_push_group(c);
             txt!(96, 53, 368, app, "Medium 13", k);
             txt!(96, 75, 400, msg, "Semi-Bold 16", WHITE);
             btn!(504, 67, 44, "›", k);
+            cairo_pop_group_to_source(c);
+            cairo_paint_with_alpha(c, entrance);
+            cairo_restore(c);
         } else {
             txt!(
                 96,
@@ -475,10 +504,27 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 0.45 + 0.55 * f,
             );
         }
+        interaction::ring(c, a, k);
         cairo_restore(c);
         cairo_pop_group_to_source(c);
         cairo_paint_with_alpha(c, a.ease())
     }
+    if a.motion.countdown > 0. {
+        let (w, h) = a.bounds();
+        let len = (w - 60.) * a.motion.countdown;
+        pill(
+            c,
+            265. - len / 2.,
+            h - 3.,
+            len,
+            2.,
+            1f64.min(len / 2.),
+            k,
+            0.85,
+        );
+    }
+    cairo_pop_group_to_source(c);
+    cairo_paint_with_alpha(c, smooth(a.shown));
     cairo_restore(c);
     1
 }
@@ -489,6 +535,9 @@ unsafe extern "C" fn press(_: P, e: P, d: P) -> i32 {
     gdk_event_get_coords(e, &mut x, &mut y);
     gdk_event_get_button(e, &mut b);
     if b == 1 {
+        a.motion.focus = None;
+        interaction::wake(a);
+        gtk_widget_queue_draw(a.w);
         a.drag = Some((x, y, a.slide));
         if a.open && a.tab == 4 && (a.slide - 4.).abs() < 0.03 {
             let (x, y) = layout_point(true, x, y);
@@ -519,19 +568,23 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
 }
 unsafe extern "C" fn scroll(_: P, e: P, d: P) -> i32 {
     let a = &mut *(d as *mut App);
-    if !a.open || a.now() < a.until {
+    if !a.open || a.drag.is_some() {
         return 0;
     }
     let (mut dx, mut dy, mut dir) = (0., 0., 0);
-    if gdk_event_get_scroll_deltas(e, &mut dx, &mut dy) != 0 {
-        a.scroll += if dx.abs() > dy.abs() { dx } else { dy };
+    let right = if gdk_event_get_scroll_deltas(e, &mut dx, &mut dy) != 0 {
+        let now = a.now();
+        a.motion
+            .gesture
+            .push(if dx.abs() > dy.abs() { dx } else { dy }, now)
     } else if gdk_event_get_scroll_direction(e, &mut dir) != 0 {
-        a.scroll = if dir == 1 || dir == 3 { 1. } else { -1. };
-    }
-    if a.scroll.abs() >= 0.55 {
-        a.tab = controls::next(a.tab, a.scroll > 0.);
-        a.scroll = 0.;
-        a.until = a.now() + 0.32;
+        Some(dir == 1 || dir == 3)
+    } else {
+        None
+    };
+    if let Some(right) = right {
+        interaction::step(a, right);
+        interaction::wake(a);
     }
     1
 }
@@ -558,6 +611,7 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         return 0;
     }
 
+    interaction::wake(a);
     let Some((sx, sy, _)) = a.drag.take() else {
         return 0;
     };
@@ -566,14 +620,18 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         gtk_widget_queue_draw(a.w);
         return 1;
     }
-    if a.open && (sx - x).abs() > 40. {
+    if a.open && (sx - x).abs() > 40. && (sx - x).abs() > (sy - y).abs() {
         a.tab = controls::next(a.tab, sx > x);
+        a.refresh = 0.;
         return 1;
     }
     if (sy - y).abs() > 10. || (sx - x).abs() > 10. {
         return 1;
     }
     let (x, y) = layout_point(a.open, x, y);
+    activate(a, d, x, y)
+}
+unsafe fn activate(a: &mut App, d: P, x: f64, y: f64) -> i32 {
     if spotify_hit(a.open, a.m.playing, a.notice(), a.tab, x, y) && (!a.open || a.slide < 0.02) {
         if a.now() >= a.launch_until {
             a.launch_until = a.now() + 2.;
@@ -585,11 +643,13 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     }
     if !a.open {
         a.open = true;
-        a.buttons = watch_buttons();
+        interaction::take_focus(a);
+        interaction::watch(a);
 
         a.tab = default_tab(a.m.playing, a.notice());
         a.slide = a.tab as f64;
         a.toast = 0.;
+        a.motion.pulse = 0.;
         return 1;
     }
 
@@ -604,6 +664,7 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     } else if y >= 165. {
         if (216. ..384.).contains(&x) {
             a.tab = ((x - 216.) / 28.) as usize;
+            a.refresh = 0.;
         }
     } else if (a.tab as f64 - a.slide).abs() > 0.03 {
         return 1;
@@ -673,10 +734,17 @@ unsafe fn watch_buttons() -> P {
     d
 }
 unsafe fn collapse(a: &mut App) {
+    if a.open {
+        gtk_window_set_accept_focus(a.w, 0);
+    }
+    a.motion.focus = None;
+    a.motion.gesture = Default::default();
     a.core_page = 0;
     a.open = false;
+    a.motion.pause_switch = false;
     a.drag = None;
     a.adjusting = None;
+    interaction::unwatch(a);
     if !a.buttons.is_null() {
         XCloseDisplay(a.buttons);
         a.buttons = null_mut();
@@ -730,16 +798,34 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     x -= a.origin.0;
     y -= a.origin.1;
     let now = a.now();
-    if hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0 {
+    let inside = hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0;
+    if a.motion.inside && !inside {
+        if !a.settings_open {
+            a.motion.focus = None;
+        }
         a.hide_at = now + AUTO_HIDE_DELAY;
     }
-    let visible = a.settings_open || a.pinned || now < a.hide_at || a.notice();
+    a.motion.inside = inside;
+    let old_hover = a.motion.hover;
+    let old_count = a.motion.countdown;
+    let hover = inside && !a.open;
+    a.motion.hover = (old_hover + if hover { dt * 8. } else { -dt * 8. }).clamp(0., 1.);
+    let held = a.settings_open || a.pinned || a.motion.focus.is_some() || a.notice();
+    if inside || held {
+        a.hide_at = now + AUTO_HIDE_DELAY;
+    }
+    a.motion.countdown = if !inside && !held && a.shown >= 1. {
+        ((a.hide_at - now) / AUTO_HIDE_DELAY).clamp(0., 1.)
+    } else {
+        0.
+    };
+    let visible = inside || held || now < a.hide_at;
     if !visible && a.open {
         collapse(a);
     }
     let old = a.shown;
     a.shown = (old + if visible { dt / 0.30 } else { -dt / 0.30 }).clamp(0., 1.);
-    old != a.shown
+    old != a.shown || old_hover != a.motion.hover || old_count != a.motion.countdown
 }
 unsafe fn shape(a: &mut App) {
     let s = cairo_image_surface_create(0, 530, 168);
@@ -750,36 +836,29 @@ unsafe fn shape(a: &mut App) {
     let region = gdk_cairo_region_create_from_surface(s);
     cairo_destroy(c);
     cairo_surface_destroy(s);
-    gtk_widget_input_shape_combine_region(a.w, region);
+
+    interaction::trigger(region);
     if gdk_screen_is_composited(gtk_widget_get_screen(a.w)) == 0 {
         gtk_widget_shape_combine_region(a.w, region)
     }
+    gtk_widget_input_shape_combine_region(a.w, region);
     if !a.region.is_null() {
         cairo_region_destroy(a.region)
     }
     a.region = region;
 }
-unsafe extern "C" fn tick(d: P) -> i32 {
-    let a = &mut *(d as *mut App);
-    let dt = a.last.elapsed().as_secs_f64();
-    a.angle = rotate_record(a.angle, a.m.playing, dt);
-    a.last = Instant::now();
-    if a.open && outside(a) {
-        collapse(a);
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+fn toast_alpha(a: &App) -> f64 {
+    if !a.notice() {
+        return 1.;
     }
-    let mut dirty = a.m.playing && a.shown > 0. && (a.progress < 1. || a.slide < 1.);
-
-    if a.drag.is_none() && a.slide != a.tab as f64 {
-        let delta = a.tab as f64 - a.slide;
-        a.slide += if delta.abs() < 0.001 {
-            delta
-        } else {
-            delta * (1. - (-19. * dt).exp())
-        };
-        dirty = true;
-    }
+    smooth((4. - (a.toast - a.now())) / 0.22) * smooth((a.toast - a.now()) / 0.18)
+}
+fn receive(a: &mut App) {
     while let Ok(ev) = a.rx.try_recv() {
-        dirty = true;
         match ev {
             Event::Light(id, value, ok) => {
                 if a.light.receive(id, value) && !ok {
@@ -819,8 +898,17 @@ unsafe extern "C" fn tick(d: P) -> i32 {
             }
             Event::Weather(data) => weather::finish(a, data),
             Event::Status(m) => {
-                if a.open && a.tab < 2 && m.playing != a.m.playing && a.drag.is_none() {
-                    a.tab = default_tab(m.playing, a.notice());
+                if a.open
+                    && a.tab < 2
+                    && m.playing != a.m.playing
+                    && a.drag.is_none()
+                    && a.motion.focus.is_none()
+                {
+                    if !m.playing && a.tab == 0 && a.motion.speed > 0. {
+                        a.motion.pause_switch = true;
+                    } else {
+                        a.tab = default_tab(m.playing, a.notice());
+                    }
                 }
                 a.m = m;
             }
@@ -840,6 +928,46 @@ unsafe extern "C" fn tick(d: P) -> i32 {
             }
         }
     }
+}
+unsafe fn advance(a: &mut App, dt: f64) -> bool {
+    let now = a.now();
+    let remaining = a.toast - now;
+    let prev = a.motion.pulse;
+    a.motion.pulse = if a.notice() {
+        smooth((4. - remaining) / 0.24) * smooth(remaining / 0.25)
+    } else {
+        0.
+    };
+    let pulse_changed = prev != a.motion.pulse;
+    if a.motion.pause_switch
+        && (!a.open || a.tab != 0 || a.m.playing || a.motion.focus.is_some() || a.drag.is_some())
+    {
+        a.motion.pause_switch = false;
+    }
+    if a.motion.pause_switch && a.motion.speed == 0. {
+        a.motion.pause_switch = false;
+        a.tab = 1;
+    }
+    let old_speed = a.motion.speed;
+    (a.angle, a.motion.speed) = spin(a.angle, old_speed, a.m.playing, dt);
+    if a.open && !a.settings_open && outside(a) {
+        collapse(a);
+    }
+    let mut dirty = pulse_changed
+        || a.motion.pause_switch
+        || ((a.m.playing || old_speed > 0.)
+            && a.shown > 0.
+            && ((a.progress < 1. && !a.notice()) || (a.progress > 0. && a.slide < 1.)));
+
+    if a.drag.is_none() && a.slide != a.tab as f64 {
+        let delta = a.tab as f64 - a.slide;
+        a.slide += if delta.abs() < 0.001 {
+            delta
+        } else {
+            delta * (1. - (-19. * dt).exp())
+        };
+        dirty = true;
+    }
     weather::tick(a);
     if a.open && (2..=4).contains(&a.tab) && !a.busy && a.now() >= a.refresh {
         if a.tab == 4 && a.light.polling_allowed() {
@@ -858,8 +986,9 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     let old = a.glass_amount;
     a.glass_amount = (old + if a.glass { dt / 0.24 } else { -dt / 0.24 }).clamp(0., 1.);
     dirty |= old != a.glass_amount;
+    let previous_shown = a.shown;
     let moving = update_visibility(a, dt);
-    dirty |= blur::refresh(a);
+    let blur_changed = blur::refresh(a);
     let target = accent(if !a.open && a.notice() {
         &a.notes[0].0
     } else {
@@ -875,19 +1004,19 @@ unsafe extern "C" fn tick(d: P) -> i32 {
     dirty |= (k.0 - target.0).abs() + (k.1 - target.1).abs() + (k.2 - target.2).abs() > 0.002;
     a.progress = (a.progress + if a.open { dt / 0.32 } else { -dt / 0.26 }).clamp(0., 1.);
     let p = (a.progress * 1000.) as i32;
-    if moving || p != a.shape {
+    if pulse_changed || p != a.shape || previous_shown != a.shown {
         shape(a);
         a.shape = p;
         dirty = true
     }
-    if dirty {
+    if dirty || moving || blur_changed || std::mem::take(&mut a.motion.redraw) {
         gtk_widget_queue_draw(a.w)
     }
-    1
+    (a.shown > 0. || moving) && (dirty || moving || a.motion.countdown > 0.)
 }
 fn main() {
     unsafe {
-        let (tx, rx) = channel();
+        let (tx, rx, pipe) = interaction::events();
         let now = Instant::now();
         let mut app = Box::new(App {
             weather: Default::default(),
@@ -923,7 +1052,8 @@ fn main() {
             color: accent(""),
             start: now,
             angle: 0.,
-            last: now,
+            motion: Default::default(),
+            pipe,
             toast: 0.,
             error: 0.,
             spotify_error: 0.,
@@ -939,8 +1069,6 @@ fn main() {
             slide: 0.,
             adjusting: None,
             drag: None,
-            scroll: 0.,
-            until: 0.,
         });
         let d = (&mut *app as *mut App).cast();
         if std::env::args().any(|s| s == "--preview") {
@@ -1050,8 +1178,21 @@ fn main() {
         app.origin = (area.x + area.w / 2 - 265, area.y);
         gtk_window_move(w, area.x + area.w / 2 - 265, area.y);
 
-        gtk_widget_add_events(w, (1 << 8) | (1 << 9) | (1 << 2) | (1 << 21) | (1 << 23));
+        gtk_widget_add_events(
+            w,
+            (1 << 12)
+                | (1 << 13)
+                | (1 << 10)
+                | (1 << 8)
+                | (1 << 9)
+                | (1 << 2)
+                | (1 << 21)
+                | (1 << 23),
+        );
         for (name, cb) in [
+            (c"enter-notify-event", interaction::crossing as P),
+            (c"leave-notify-event", interaction::crossing as P),
+            (c"key-press-event", interaction::key as P),
             (c"button-press-event", press as P),
             (c"motion-notify-event", motion as P),
             (c"scroll-event", scroll as P),
@@ -1078,7 +1219,8 @@ fn main() {
         let monitor = start(app.tx.clone());
         gtk_widget_show(w);
         shape(&mut app);
-        g_timeout_add(16, tick, d);
+        interaction::listen(&mut app);
+        interaction::wake(&mut app);
         gtk_main();
         cairo_region_destroy(app.region);
         collapse(&mut app);
@@ -1142,18 +1284,28 @@ fn idle_opens_notifications() {
     assert_eq!(default_tab(true, true), 1);
 }
 
-fn rotate_record(angle: f64, playing: bool, dt: f64) -> f64 {
-    if playing {
-        (angle + dt * std::f64::consts::TAU / 1.8) % std::f64::consts::TAU
+fn spin(angle: f64, speed: f64, playing: bool, dt: f64) -> (f64, f64) {
+    let max = std::f64::consts::TAU / 1.8;
+    let next = if playing {
+        max
     } else {
-        angle
-    }
+        (speed - max * dt / 0.68).max(0.)
+    };
+    let travel = if playing {
+        next * dt
+    } else {
+        (speed + next) * 0.5 * dt.min(0.68 * speed / max)
+    };
+    ((angle + travel) % std::f64::consts::TAU, next)
 }
 #[test]
 fn spin_pause() {
-    let angle = rotate_record(0., true, 0.9);
-    assert!((angle - std::f64::consts::PI).abs() < 1e-8);
-    assert_eq!(rotate_record(angle, false, 1.), angle);
+    let (angle, speed) = spin(0., 0., true, 0.9);
+    let (a, v) = spin(angle, speed, false, 0.2);
+    assert!(a > angle && v > 0. && v < speed);
+    let (end, stop) = spin(a, v, false, 0.6);
+    assert_eq!(stop, 0.);
+    assert_eq!(spin(end, stop, false, 1.).0, end);
 }
 unsafe fn vinyl(c: P, angle: f64, k: Color) {
     use std::f64::consts::{PI, TAU};

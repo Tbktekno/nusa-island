@@ -854,3 +854,11 @@ fn core_frequencies() {
         vec![Some(400000), Some(2200000), None]
     );
 }
+
+pub fn keyboard_level(a: &mut App, sound: bool, up: bool) {
+    let value = if sound { volume(a) } else { a.light.target };
+    if let Some(v) = value {
+        let next = (v as i32 + if up { 5 } else { -5 }).clamp(if sound { 0 } else { 10 }, 100);
+        adjust(a, sound, 157. - 1.1 * next as f64, true);
+    }
+}

@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.12.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.12.0/nusa-island_1.12.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.12.0) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.13.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.13.0/nusa-island_1.13.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.13.0) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,8 +37,8 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo '64f5fc32d43f8489c42d1c7b837b44b8ef12674239360e4ce41b837adf5f2cc3  nusa-island_1.12.0_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.12.0_amd64.deb
+echo '71b0c027ed834737f1a7c51fa0d33866e73a39a71973dad6dac60a1c7c52fafb  nusa-island_1.13.0_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.13.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -66,6 +66,10 @@ Saat pengisi daya terhubung, ikon baterai menampilkan petir. Panjang cincin hija
 ![Halaman notifikasi](notifikasi.png)
 
 ## Cara menggunakan
+
+Setelah panel terbuka, gunakan **Tab** atau **Shift+Tab** untuk memindahkan bingkai fokus. Tekan **Enter** atau **Spasi** untuk mengaktifkan tombol. Gunakan **← / →** untuk berpindah halaman dan **↑ / ↓** untuk mengatur slider yang sedang dipilih. **Esc** menutup Pengaturan terlebih dahulu, lalu meringkas panel.
+
+Garis tipis di bawah panel menunjukkan sisa waktu sebelum panel bersembunyi. Saat lagu dijeda, putaran piringan melambat hingga berhenti.
 
 Saat musik berhenti atau dijeda, panel membuka notifikasi. Mode ringkas menampilkan baterai dan jam, atau jumlah notifikasi dan jam jika baterai tidak tersedia. Geser ke kanan ke halaman musik lalu klik judul lagu untuk membuka Spotify.
 

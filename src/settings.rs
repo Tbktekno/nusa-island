@@ -256,6 +256,7 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
     1
 }
 unsafe fn select(a: &mut App, glass: bool) {
+    interaction::wake(a);
     a.glass = glass;
     a.save_failed = save(glass, a.opacity).is_err();
     gtk_widget_queue_draw(a.settings);
@@ -292,6 +293,7 @@ fn level(x: f64) -> u8 {
     (10. + 90. * (x - 34.) / 376.).round().clamp(10., 100.) as u8
 }
 unsafe fn change(a: &mut App, x: f64) {
+    interaction::wake(a);
     a.opacity = level(x);
     a.glass = true;
     gtk_widget_queue_draw(a.settings);
@@ -330,6 +332,10 @@ unsafe extern "C" fn close(w: P, _: P, d: P) -> i32 {
     a.settings_open = false;
     a.hide_at = a.now() + AUTO_HIDE_DELAY;
     gtk_widget_hide(w);
+    if a.open {
+        interaction::take_focus(a);
+    }
+    interaction::wake(a);
     1
 }
 unsafe extern "C" fn key(w: P, e: P, d: P) -> i32 {
@@ -348,7 +354,7 @@ unsafe extern "C" fn key(w: P, e: P, d: P) -> i32 {
     1
 }
 pub unsafe fn show(a: &mut App, d: P) {
-    collapse(a);
+    a.motion.focus = Some(1);
     if a.settings.is_null() {
         let w = gtk_window_new(0);
         a.settings = w;

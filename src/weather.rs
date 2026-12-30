@@ -327,3 +327,8 @@ fn forecast_hours() {
     assert_eq!(f.hours[4].temp, 19);
     assert!(parse("City".into(), &Value::Null).is_none());
 }
+impl Weather {
+    pub fn active(&self) -> bool {
+        self.data.is_some()
+    }
+}
