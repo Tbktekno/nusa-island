@@ -133,3 +133,6 @@ extern "C" {
     pub fn cairo_set_source(c: P, p: P);
     pub fn cairo_pattern_destroy(p: P);
 }
+extern "C" {
+    pub fn gtk_window_resize(w: P, width: i32, height: i32);
+}

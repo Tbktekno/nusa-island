@@ -242,9 +242,9 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
     });
     send
 }
-pub fn next(i: usize, right: bool) -> usize {
+pub fn next(i: usize, right: bool, count: usize) -> usize {
     if right {
-        (i + 1).min(5)
+        (i + 1).min(count.saturating_sub(1))
     } else {
         i.saturating_sub(1)
     }
@@ -337,9 +337,9 @@ fn metrics() {
 }
 #[test]
 fn limits() {
-    assert_eq!(next(4, true), 5);
-    assert_eq!(next(0, false), 0);
-    assert_eq!(next(1, true), 2);
+    assert_eq!(next(4, true, 6), 5);
+    assert_eq!(next(0, false, 6), 0);
+    assert_eq!(next(1, true, 6), 2);
 }
 
 pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {

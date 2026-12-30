@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.15.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.15.0/nusa-island_1.15.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.15.0) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.16.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.16.0/nusa-island_1.16.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.16.0) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,19 +37,26 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo 'da0ef83db596a41949451fbb4af822b45761e8ffca5989631301e5b0d7bb7320  nusa-island_1.15.0_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.15.0_amd64.deb
+echo '3c0516ac55646b8ac5eaa6708c07fe2756bdb3cc825ddff0001fc9b33539f00d  nusa-island_1.16.0_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.16.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
 
-## Pengaturan tema
+## Pengaturan dan personalisasi
 
-Klik ikon roda gigi di sebelah × saat panel terbuka. Pilih Default atau Liquid Glass dengan klik atau tombol panah kiri dan kanan. Esc menutup pengaturan. Pilihan tersimpan di $XDG_CONFIG_HOME/nusa-island/theme atau ~/.config/nusa-island/theme.
+Klik roda gigi di samping ×. Gunakan ↑ dan ↓ untuk berpindah baris, lalu ← dan → untuk memilih tab atau mengubah nilai. Enter atau Spasi mengaktifkan pilihan. Esc menutup Pengaturan.
+
+- **Tampilan** mengatur Default atau Liquid Glass, opasitas, serta ukuran Compact (85%), Normal (100%), atau Large (115%).
+- **Perilaku** mengatur jeda sembunyi 500, 1.000, 2.000 ms atau Nonaktif dan durasi notifikasi 2, 4, atau 6 detik.
+- **Posisi** mengatur perataan kiri, tengah, atau kanan pada monitor utama. Atur jarak atas 0–120 px agar panel berada di bawah bilah Cinnamon. Saat tersembunyi, arahkan kursor ke garis pemicu di posisi baru.
+- **Halaman** mengatur enam halaman. Setidaknya satu harus aktif. Jika halaman tujuan disembunyikan, Nusa membuka halaman aktif pertama. Menyembunyikan halaman Notifikasi tidak menghentikan penerimaan pesan.
+
+Perubahan tersimpan secara atomik di `$XDG_CONFIG_HOME/nusa-island/config.json` atau `~/.config/nusa-island/config.json`. Nusa membaca file lama `theme` dan `opacity` saat konfigurasi baru belum tersedia. **Reset ke Default** mengembalikan tema Default, opasitas 60%, ukuran Normal, posisi tengah tanpa jarak, semua halaman aktif, jeda 1 detik dan notifikasi 4 detik.
 
 ![Pengaturan tema](settings.png)
 
-Liquid Glass memburamkan area di belakang panel memakai XComposite. Opasitas lapisan kaca mulai dari 60%. Seret slider untuk memilih 10–100% atau gunakan panah atas dan bawah. Pilihan tersimpan di samping berkas tema. Pada latar terang, Nusa memperkuat lapisan gelap agar tulisan terbaca. Di bawah 40%, teks dan ikon mendapat bayangan halus. Jika compositor X11 atau gambar XComposite tidak tersedia, panel memakai latar solid sampai kaca bisa ditampilkan kembali. Nilai opasitas tersimpan tetap sama.
+Liquid Glass memburamkan area di belakang panel memakai XComposite. Opasitas lapisan kaca mulai dari 60%. Seret slider untuk memilih 10–100% atau gunakan panah kiri dan kanan pada baris opasitas. Pada latar terang, Nusa memperkuat lapisan gelap agar tulisan terbaca. Di bawah 40%, teks dan ikon mendapat bayangan halus. Jika compositor X11 atau gambar XComposite tidak tersedia, panel memakai latar solid sampai kaca bisa ditampilkan kembali. Nilai opasitas tersimpan tetap sama.
 
 ![Uji blur pada latar berpola](blur.png)
 
@@ -73,16 +80,16 @@ Garis tipis di bawah panel menunjukkan sisa waktu sebelum panel bersembunyi. Saa
 
 Saat musik berhenti atau dijeda, panel membuka notifikasi. Mode ringkas menampilkan baterai dan jam, atau jumlah notifikasi dan jam jika baterai tidak tersedia. Geser ke kanan ke halaman musik lalu klik judul lagu untuk membuka Spotify.
 
-Panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau diperluas. Kembali sebelum jeda berakhir untuk membatalkannya. Arahkan kursor ke tepi paling atas di tengah monitor utama untuk menampilkan kembali mode ringkas. Notifikasi baru yang diterima akan menampilkan panel selama empat detik.
+Secara bawaan, panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau diperluas. Kembali sebelum jeda berakhir untuk membatalkannya. Arahkan kursor ke tepi paling atas di tengah monitor utama untuk menampilkan kembali mode ringkas. Notifikasi baru yang diterima akan menampilkan panel selama empat detik.
 
-Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 530 × 168 piksel logis. Seret ke kiri atau kanan untuk berpindah satu halaman. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
+Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukuran Normal saat terbuka 530 × 168 piksel logis. Seret ke kiri atau kanan untuk berpindah satu halaman. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
 
 - Jika beberapa pemutar MPRIS tersedia, klik nama pemutar di atas untuk berpindah. Pilihan berlaku hingga pemutar keluar atau Nusa dimulai ulang. Klik atau seret garis waktu untuk mencari posisi jika durasi dan posisi tersedia. Saat garis waktu mendapat fokus, ↑ dan ↓ menggeser lima detik. Dukungan seek bergantung pada pemutar.
 - Sampul di tengah piringan memakai berkas lokal `file:///` hingga 8 MiB. Nusa menyimpan satu gambar mini di RAM. Tautan web dan gambar yang gagal dibuka memakai warna pemutar.
 - Secara bawaan pemutar MPRIS yang sedang bermain mendapat prioritas. Tombol tengah mengubah status putar. Tombol di sampingnya berpindah lagu jika pemutar mendukung. Warna mengikuti nama aplikasi melalui palet bawaan. Gelombang dekoratif mengikuti status putar.
 - Volume diatur melalui slider kanan di Kontrol Cepat. Piringan hitam tetap terlihat dan diam saat tidak ada lagu.
 - Klik teks notifikasi untuk membuka detail. Klik lagi untuk membaca halaman berikutnya sampai selesai. Tombol › menandai pesan sebagai dibaca dan berpindah ke pesan berikutnya. Klik **Semua** untuk memfilter pesan yang belum dibaca. **Hapus** membuang pesan terpilih dan **Kosongkan** menghapus seluruh riwayat termasuk pesan yang tersembunyi oleh filter.
-- **Jeda** menghentikan penerimaan di Nusa saja. Nusa membaca panggilan Notify melalui dbus-monitor dan menyimpan hingga 20 notifikasi di RAM, termasuk judul, isi (masing-masing hingga 1.024 karakter), nama aplikasi, nama ikon, waktu, dan status baca. Judul dapat tampil selama empat detik. Kebijakan D-Bus dapat membatasi akses.
+- **Jeda** menghentikan penerimaan di Nusa saja. Nusa membaca panggilan Notify melalui dbus-monitor dan menyimpan hingga 20 notifikasi di RAM, termasuk judul, isi (masing-masing hingga 1.024 karakter), nama aplikasi, nama ikon, waktu, dan status baca. Judul dapat tampil sesuai durasi pilihan. Kebijakan D-Bus dapat membatasi akses.
 - Periksa pemutar dengan playerctl -l dan perangkat suara dengan pactl info. Spotify web biasanya terdeteksi sebagai browser.
 
 ## Halaman tambahan

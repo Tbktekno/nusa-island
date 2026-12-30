@@ -1,10 +1,13 @@
 mod blur;
 mod brightness;
+mod config;
 mod history;
 mod icons;
 mod interaction;
+mod layout;
 mod media;
 mod notifications;
+mod pages;
 mod settings;
 mod weather;
 use icons::{icon, Glyph};
@@ -44,11 +47,13 @@ struct App {
     weather: weather::Weather,
     settings: P,
     settings_open: bool,
-    opacity: u8,
-    opacity_drag: bool,
+    cfg: config::Config,
+    size: layout::Size,
+    menu: settings::Menu,
+    setting_drag: bool,
     style: visual::Style,
     backdrop: blur::Backdrop,
-    glass: bool,
+
     glass_amount: f64,
     transparent: bool,
     save_failed: bool,
@@ -105,6 +110,10 @@ impl App {
     fn ease(&self) -> f64 {
         let p = self.progress;
         p * p * (3. - 2. * p)
+    }
+    // Anchor the capsule and its outer curves to the same edge as the expanded panel.
+    fn shift(&self) -> f64 {
+        (self.cfg.align as f64 - 1.) * (490. - self.bounds().0) / 2.
     }
     fn bounds(&self) -> (f64, f64) {
         {
@@ -207,7 +216,8 @@ fn theme(media: Color, t: f64) -> (Color, Color) {
 unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     let a = &*(data as *const App);
     let compact = theme(a.color, default_tab(a.m.playing, a.notice()) as f64);
-    let expanded = theme(a.color, a.slide);
+    let pages = a.cfg.pages;
+    let expanded = pages.palette(a.color, a.slide);
     let (background, k) = (
         mix(compact.0, expanded.0, a.ease()),
         mix(compact.1, expanded.1, a.ease()),
@@ -219,7 +229,8 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
     cairo_paint(c);
     cairo_set_operator(c, 2);
 
-    cairo_translate(c, 0., offset(a));
+    cairo_scale(c, a.size.x(), a.size.y());
+    cairo_translate(c, a.shift(), offset(a));
     outline(c, a);
     cairo_clip(c);
     cairo_push_group(c);
@@ -230,7 +241,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         cairo_set_line_width(c, 3.);
         cairo_stroke(c);
     }
-    let shadow = a.glass_amount * a.style.glass * visual::low(a.opacity);
+    let shadow = a.glass_amount * a.style.glass * visual::low(a.cfg.opacity);
     if shadow > 0. {
         cairo_push_group(c)
     }
@@ -379,14 +390,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         let heading = if a.error > a.now() && a.tab >= 2 {
             "Aksi gagal"
         } else {
-            [
-                "Musik",
-                "Notifikasi",
-                "Koneksi",
-                "Sistem",
-                "Kontrol cepat",
-                "Cuaca",
-            ][a.tab]
+            pages::NAMES[a.tab]
         };
         if a.tab == 0 && m.players.len() > 1 {
             pill(c, 231., 8., 138., 30., 15., k, 0.13);
@@ -406,87 +410,93 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         }
         settings::gear(c, 487., 23.);
         btn!(512, 13, 42, "×", MUTED);
-        cairo_save(c);
-        cairo_translate(c, -560. * a.slide, 0.);
-        wave(c, a, 56., 77., 1.45, k);
-        vinyl(c, a.angle, k);
-        if let Some(art) = &a.cover {
-            media::cover(c, art)
-        }
-        media::bar(c, a, k);
-        let name = m.id.split('.').next().unwrap_or("");
-        txt!(
-            112,
-            46,
-            337,
-            if m.title.is_empty() {
-                "Belum ada lagu"
-            } else {
-                &m.title
-            },
-            "Semi-Bold 18",
-            WHITE
-        );
-        let sub = if a.spotify_error > a.now() {
-            "Spotify gagal dibuka. Periksa instalasinya.".into()
-        } else if a.launch_until > a.now() && !m.playing {
-            "Membuka Spotify…".into()
-        } else if a.error > a.now() {
-            "Periksa pemutar atau audio".into()
-        } else if !m.playing {
-            if m.artist.is_empty() {
-                "Buka Spotify".into()
-            } else {
-                format!("{}  ·  Buka Spotify", m.artist)
+        if pages.0[0] && a.slide < 1. {
+            cairo_save(c);
+            cairo_translate(c, -560. * a.slide, 0.);
+            wave(c, a, 56., 77., 1.45, k);
+            vinyl(c, a.angle, k);
+            if let Some(art) = &a.cover {
+                media::cover(c, art)
             }
-        } else if m.artist.is_empty() {
-            name.to_string()
-        } else {
-            format!("{}   ·   {}", name.to_string(), m.artist)
-        };
-        txt!(112, 73, 337, &sub, "Medium 13", k);
-        cairo_save(c);
-        cairo_translate(c, 198., -28.);
-        pill(c, 79., 146., 46., 46., 23., k, 1.);
-        for (x, dir, col) in [(46., -1., WHITE), (102., 1., DARK), (158., 1., WHITE)] {
-            if x == 102. && m.playing {
-                for dx in [-6., 2.] {
-                    pill(c, x + dx, 161., 4., 16., 1., col, 1.)
+            media::bar(c, a, k);
+            let name = m.id.split('.').next().unwrap_or("");
+            txt!(
+                112,
+                46,
+                337,
+                if m.title.is_empty() {
+                    "Belum ada lagu"
+                } else {
+                    &m.title
+                },
+                "Semi-Bold 18",
+                WHITE
+            );
+            let sub = if a.spotify_error > a.now() {
+                "Spotify gagal dibuka. Periksa instalasinya.".into()
+            } else if a.launch_until > a.now() && !m.playing {
+                "Membuka Spotify…".into()
+            } else if a.error > a.now() {
+                "Periksa pemutar atau audio".into()
+            } else if !m.playing {
+                if m.artist.is_empty() {
+                    "Buka Spotify".into()
+                } else {
+                    format!("{}  ·  Buka Spotify", m.artist)
                 }
+            } else if m.artist.is_empty() {
+                name.to_string()
             } else {
-                let mid = if x == 102. { x + 1. } else { x - dir * 2. };
-                ink(c, col, 1.);
-                cairo_move_to(c, mid - 6. * dir, 161.);
-                cairo_line_to(c, mid + 7. * dir, 169.);
-                cairo_line_to(c, mid - 6. * dir, 177.);
-                cairo_fill(c);
-                if x != 102. {
-                    pill(c, x + dir * 7. - 1.5, 161., 3., 16., 1., col, 1.)
+                format!("{}   ·   {}", name.to_string(), m.artist)
+            };
+            txt!(112, 73, 337, &sub, "Medium 13", k);
+            cairo_save(c);
+            cairo_translate(c, 198., -28.);
+            pill(c, 79., 146., 46., 46., 23., k, 1.);
+            for (x, dir, col) in [(46., -1., WHITE), (102., 1., DARK), (158., 1., WHITE)] {
+                if x == 102. && m.playing {
+                    for dx in [-6., 2.] {
+                        pill(c, x + dx, 161., 4., 16., 1., col, 1.)
+                    }
+                } else {
+                    let mid = if x == 102. { x + 1. } else { x - dir * 2. };
+                    ink(c, col, 1.);
+                    cairo_move_to(c, mid - 6. * dir, 161.);
+                    cairo_line_to(c, mid + 7. * dir, 169.);
+                    cairo_line_to(c, mid - 6. * dir, 177.);
+                    cairo_fill(c);
+                    if x != 102. {
+                        pill(c, x + dir * 7. - 1.5, 161., 3., 16., 1., col, 1.)
+                    }
                 }
             }
-        }
 
-        cairo_restore(c);
-        cairo_translate(c, 560., 0.);
-        let entrance = if a.notice() {
-            smooth((4. + a.now() - a.toast) / 0.22)
-        } else {
-            1.
-        };
-        cairo_save(c);
-        let scale = 0.96 + 0.04 * entrance;
-        cairo_translate(c, 300. * (1. - scale), 76. * (1. - scale));
-        cairo_scale(c, scale, scale);
-        cairo_push_group(c);
-        notifications::draw(c, a, k);
-        cairo_pop_group_to_source(c);
-        cairo_paint_with_alpha(c, entrance);
-        cairo_restore(c);
-        cairo_restore(c);
-        for page in 2..=5 {
-            if (page as f64 - a.slide).abs() < 1. {
+            cairo_restore(c);
+            cairo_restore(c);
+        }
+        if pages.0[1] && (pages.pos(1) - a.slide).abs() < 1. {
+            cairo_save(c);
+            cairo_translate(c, 560. * (pages.pos(1) - a.slide), 0.);
+            let entrance = if a.notice() {
+                smooth((a.cfg.seconds() + a.now() - a.toast) / 0.22)
+            } else {
+                1.
+            };
+            cairo_save(c);
+            let scale = 0.96 + 0.04 * entrance;
+            cairo_translate(c, 300. * (1. - scale), 76. * (1. - scale));
+            cairo_scale(c, scale, scale);
+            cairo_push_group(c);
+            notifications::draw(c, a, k);
+            cairo_pop_group_to_source(c);
+            cairo_paint_with_alpha(c, entrance);
+            cairo_restore(c);
+            cairo_restore(c);
+        }
+        for page in pages.ids().filter(|&id| id >= 2) {
+            if (pages.pos(page) - a.slide).abs() < 1. {
                 cairo_save(c);
-                cairo_translate(c, 560. * (page as f64 - a.slide), 0.);
+                cairo_translate(c, 560. * (pages.pos(page) - a.slide), 0.);
                 if page == 5 {
                     weather::paint(c, a, k)
                 } else {
@@ -495,12 +505,12 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 cairo_restore(c);
             }
         }
-        for i in 0..6 {
+        for i in 0..pages.len() {
             let f = 1. - (a.slide - i as f64).abs().min(1.);
             let width = 6. + 12. * f;
             pill(
                 c,
-                230. + 28. * i as f64 - width / 2.,
+                pages.left() + 14. + 28. * i as f64 - width / 2.,
                 174.,
                 width,
                 6.,
@@ -542,6 +552,8 @@ unsafe extern "C" fn press(_: P, e: P, d: P) -> i32 {
     let a = &mut *(d as *mut App);
     let (mut x, mut y, mut b) = (0., 0., 0);
     gdk_event_get_coords(e, &mut x, &mut y);
+    x /= a.size.x();
+    y /= a.size.y();
     gdk_event_get_button(e, &mut b);
     if b == 1 {
         a.motion.focus = None;
@@ -554,7 +566,7 @@ unsafe extern "C" fn press(_: P, e: P, d: P) -> i32 {
                 a.seeking = Some(media::fraction(u));
             }
         }
-        if a.open && a.tab == 4 && (a.slide - 4.).abs() < 0.03 {
+        if a.open && a.tab == 4 && (a.slide - a.cfg.pages.pos(4)).abs() < 0.03 {
             let (x, y) = layout_point(true, x, y);
             if let Some(sound) = controls::slider(x, y) {
                 controls::adjust(a, sound, y, false);
@@ -569,6 +581,8 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
     if let Some((sx, _, base)) = a.drag {
         let (mut x, mut y) = (0., 0.);
         gdk_event_get_coords(e, &mut x, &mut y);
+        x /= a.size.x();
+        y /= a.size.y();
         if a.open {
             if a.seeking.is_some() {
                 a.seeking = Some(media::fraction(layout_point(true, x, y).0));
@@ -580,7 +594,7 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
                 gtk_widget_queue_draw(a.w);
                 return 1;
             }
-            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., 5.);
+            a.slide = (base + (sx - x) / (560. * SCALE)).clamp(0., (a.cfg.pages.len() - 1) as f64);
             gtk_widget_queue_draw(a.w);
         }
     }
@@ -626,6 +640,8 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     let a = &mut *(d as *mut App);
     let (mut x, mut y, mut b) = (0., 0., 0);
     gdk_event_get_coords(e, &mut x, &mut y);
+    x /= a.size.x();
+    y /= a.size.y();
     gdk_event_get_button(e, &mut b);
     if b != 1 {
         return 0;
@@ -646,7 +662,7 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
         return 1;
     }
     if a.open && (sx - x).abs() > 40. && (sx - x).abs() > (sy - y).abs() {
-        a.tab = controls::next(a.tab, sx > x);
+        a.tab = a.cfg.pages.next(a.tab, sx > x);
         a.refresh = 0.;
         return 1;
     }
@@ -671,8 +687,8 @@ unsafe fn activate(a: &mut App, d: P, x: f64, y: f64) -> i32 {
         interaction::take_focus(a);
         interaction::watch(a);
 
-        a.tab = default_tab(a.m.playing, a.notice());
-        a.slide = a.tab as f64;
+        a.tab = a.cfg.pages.resolve(default_tab(a.m.playing, a.notice()));
+        a.slide = a.cfg.pages.pos(a.tab);
         a.toast = 0.;
         a.motion.pulse = 0.;
         return 1;
@@ -689,11 +705,12 @@ unsafe fn activate(a: &mut App, d: P, x: f64, y: f64) -> i32 {
             collapse(a)
         }
     } else if y >= 165. {
-        if (216. ..384.).contains(&x) {
-            a.tab = ((x - 216.) / 28.) as usize;
+        let p = a.cfg.pages;
+        if (p.left()..600. - p.left()).contains(&x) {
+            a.tab = p.at(((x - p.left()) / 28.) as usize);
             a.refresh = 0.;
         }
-    } else if (a.tab as f64 - a.slide).abs() > 0.03 {
+    } else if (a.cfg.pages.pos(a.tab) - a.slide).abs() > 0.03 {
         return 1;
     } else if a.tab == 5 {
         weather::click(a, x, y);
@@ -801,7 +818,6 @@ unsafe fn outline(c: P, a: &App) {
     cairo_close_path(c);
 }
 
-const AUTO_HIDE_DELAY: f64 = 1.0;
 fn offset(a: &App) -> f64 {
     let t = a.shown;
     -a.bounds().1 * (1. - t * t * (3. - 2. * t))
@@ -816,24 +832,32 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     x -= a.origin.0;
     y -= a.origin.1;
     let now = a.now();
-    let inside = hot(x, y) || a.drag.is_some() || cairo_region_contains_point(a.region, x, y) != 0;
+    let inside = hot(
+        (x as f64 / a.size.x() - a.shift()).floor() as i32,
+        (y as f64 / a.size.y()).floor() as i32,
+    ) || a.drag.is_some()
+        || cairo_region_contains_point(a.region, x, y) != 0;
     if a.motion.inside && !inside {
         if !a.settings_open {
             a.motion.focus = None;
         }
-        a.hide_at = now + AUTO_HIDE_DELAY;
+        a.hide_at = now + a.cfg.delay();
     }
     a.motion.inside = inside;
     let old_hover = a.motion.hover;
     let old_count = a.motion.countdown;
     let hover = inside && !a.open;
     a.motion.hover = (old_hover + if hover { dt * 8. } else { -dt * 8. }).clamp(0., 1.);
-    let held = a.settings_open || a.pinned || a.motion.focus.is_some() || a.notice();
+    let held = a.cfg.delay() == 0.
+        || a.settings_open
+        || a.pinned
+        || a.motion.focus.is_some()
+        || a.notice();
     if inside || held {
-        a.hide_at = now + AUTO_HIDE_DELAY;
+        a.hide_at = now + a.cfg.delay();
     }
     a.motion.countdown = if !inside && !held && a.shown >= 1. {
-        ((a.hide_at - now) / AUTO_HIDE_DELAY).clamp(0., 1.)
+        ((a.hide_at - now) / a.cfg.delay()).clamp(0., 1.)
     } else {
         0.
     };
@@ -846,16 +870,17 @@ unsafe fn update_visibility(a: &mut App, dt: f64) -> bool {
     old != a.shown || old_hover != a.motion.hover || old_count != a.motion.countdown
 }
 unsafe fn shape(a: &mut App) {
-    let s = cairo_image_surface_create(0, 530, 168);
+    let s = cairo_image_surface_create(0, a.size.w, a.size.h);
     let c = cairo_create(s);
-    cairo_translate(c, 0., offset(a));
+    cairo_scale(c, a.size.x(), a.size.y());
+    cairo_translate(c, a.shift(), offset(a));
     outline(c, a);
     cairo_fill(c);
     let region = gdk_cairo_region_create_from_surface(s);
     cairo_destroy(c);
     cairo_surface_destroy(s);
 
-    interaction::trigger(region);
+    interaction::trigger(region, a.size, a.shift());
     if gdk_screen_is_composited(gtk_widget_get_screen(a.w)) == 0 {
         gtk_widget_shape_combine_region(a.w, region)
     }
@@ -873,7 +898,7 @@ fn toast_alpha(a: &App) -> f64 {
     if !a.notice() {
         return 1.;
     }
-    smooth((4. - (a.toast - a.now())) / 0.22) * smooth((a.toast - a.now()) / 0.18)
+    smooth((a.cfg.seconds() - (a.toast - a.now())) / 0.22) * smooth((a.toast - a.now()) / 0.18)
 }
 fn receive(a: &mut App) {
     while let Ok(ev) = a.rx.try_recv() {
@@ -951,7 +976,7 @@ fn receive(a: &mut App) {
                     if !m.playing && a.tab == 0 && a.motion.speed > 0. {
                         a.motion.pause_switch = true;
                     } else {
-                        a.tab = default_tab(m.playing, a.notice());
+                        a.tab = a.cfg.pages.resolve(default_tab(m.playing, a.notice()));
                     }
                 }
                 a.m = m;
@@ -968,7 +993,7 @@ fn receive(a: &mut App) {
                     a.notes.truncate(20);
                     a.page = 0;
                     notifications::reset(a);
-                    a.toast = a.now() + 4.
+                    a.toast = a.now() + a.cfg.seconds()
                 }
             }
         }
@@ -979,7 +1004,7 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
     let remaining = a.toast - now;
     let prev = a.motion.pulse;
     a.motion.pulse = if a.notice() {
-        smooth((4. - remaining) / 0.24) * smooth(remaining / 0.25)
+        smooth((a.cfg.seconds() - remaining) / 0.24) * smooth(remaining / 0.25)
     } else {
         0.
     };
@@ -991,7 +1016,7 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
     }
     if a.motion.pause_switch && a.motion.speed == 0. {
         a.motion.pause_switch = false;
-        a.tab = 1;
+        a.tab = a.cfg.pages.resolve(1);
     }
     let old_speed = a.motion.speed;
     (a.angle, a.motion.speed) = spin(a.angle, old_speed, a.m.playing, dt);
@@ -1002,10 +1027,11 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
         || a.motion.pause_switch
         || ((a.m.playing || old_speed > 0.)
             && a.shown > 0.
-            && ((a.progress < 1. && !a.notice()) || (a.progress > 0. && a.slide < 1.)));
+            && ((a.progress < 1. && !a.notice())
+                || (a.progress > 0. && a.cfg.pages.0[0] && a.slide < 1.)));
 
-    if a.drag.is_none() && a.slide != a.tab as f64 {
-        let delta = a.tab as f64 - a.slide;
+    if a.drag.is_none() && a.slide != a.cfg.pages.pos(a.tab) {
+        let delta = a.cfg.pages.pos(a.tab) - a.slide;
         a.slide += if delta.abs() < 0.001 {
             delta
         } else {
@@ -1038,7 +1064,7 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
     }
     let old = a.glass_amount;
     a.glass_amount = (old
-        + if a.glass {
+        + if a.cfg.glass {
             dt / visual::SWITCH
         } else {
             -dt / visual::SWITCH
@@ -1102,11 +1128,13 @@ fn main() {
             weather: Default::default(),
             settings: null_mut(),
             settings_open: false,
-            opacity: 60,
-            opacity_drag: false,
+            cfg: Default::default(),
+            size: Default::default(),
+            menu: Default::default(),
+            setting_drag: false,
             style: Default::default(),
             backdrop: Default::default(),
-            glass: false,
+
             glass_amount: 0.,
             transparent: true,
             save_failed: false,
@@ -1148,7 +1176,7 @@ fn main() {
             region: null_mut(),
             origin: (0, 0),
             shown: 1.,
-            hide_at: AUTO_HIDE_DELAY,
+            hide_at: 0.,
             buttons: null_mut(),
 
             tab: 0,
@@ -1223,10 +1251,10 @@ fn main() {
                 app.slide = tab as f64;
                 app.progress = p;
                 app.m.battery = Some((82, file == "charging.png"));
-                app.glass = file == "glass.png";
-                app.style.glass = if app.glass { 1. } else { 0. };
-                app.glass_amount = if app.glass { 1. } else { 0. };
-                app.m.playing = file == "panel.png" || app.glass;
+                app.cfg.glass = file == "glass.png";
+                app.style.glass = if app.cfg.glass { 1. } else { 0. };
+                app.glass_amount = if app.cfg.glass { 1. } else { 0. };
+                app.m.playing = file == "panel.png" || app.cfg.glass;
                 if file == "idle.png" {
                     app.m.timing = None;
                     app.m.players.clear();
@@ -1245,8 +1273,8 @@ fn main() {
                 cairo_destroy(c);
                 cairo_surface_destroy(s)
             }
-            app.glass = true;
-            let s = cairo_image_surface_create(0, 444, 340);
+            app.cfg.glass = true;
+            let s = cairo_image_surface_create(0, 444, 444);
             let c = cairo_create(s);
             settings::draw_settings(null_mut(), c, d);
             assert_eq!(cairo_surface_write_to_png(s, c"settings.png".as_ptr()), 0);
@@ -1261,9 +1289,11 @@ fn main() {
         let screen = gtk_widget_get_screen(w);
         let visual = gdk_screen_get_rgba_visual(screen);
         app.transparent = !visual.is_null() && gdk_screen_is_composited(screen) != 0;
-        app.glass = settings::load();
-        app.opacity = settings::opacity();
-        app.glass_amount = if app.glass { 1. } else { 0. };
+        app.cfg = config::Config::load();
+        app.hide_at = app.cfg.delay();
+        app.tab = app.cfg.pages.resolve(1);
+        app.slide = app.cfg.pages.pos(app.tab);
+        app.glass_amount = if app.cfg.glass { 1. } else { 0. };
         if !visual.is_null() {
             gtk_widget_set_visual(w, visual)
         }
@@ -1274,16 +1304,17 @@ fn main() {
         gtk_window_set_accept_focus(w, 0);
         gtk_window_stick(w);
         gtk_widget_set_app_paintable(w, 1);
-        gtk_widget_set_size_request(w, 530, 168);
-        let mut area = Rect::default();
-        gdk_screen_get_monitor_geometry(
-            screen,
-            gdk_screen_get_primary_monitor(screen).max(0),
-            &mut area,
-        );
-        app.origin = (area.x + area.w / 2 - 265, area.y);
-        gtk_window_move(w, area.x + area.w / 2 - 265, area.y);
-
+        layout::apply(&mut app);
+        for signal in [c"monitors-changed", c"size-changed"] {
+            g_signal_connect_data(
+                screen,
+                signal.as_ptr(),
+                layout::changed as P,
+                d,
+                null_mut(),
+                0,
+            );
+        }
         gtk_widget_add_events(
             w,
             (1 << 12)

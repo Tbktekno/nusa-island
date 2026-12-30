@@ -117,8 +117,8 @@ unsafe fn capture(a: &App) -> P {
     let c = cairo_create(surface);
     cairo_scale(
         c,
-        W as f64 / (530 * scale) as f64,
-        H as f64 / (168 * scale) as f64,
+        W as f64 / (a.size.w * scale) as f64,
+        H as f64 / (a.size.h * scale) as f64,
     );
     gdk_x11_display_error_trap_push(display);
     let mut drew = false;
@@ -127,8 +127,8 @@ unsafe fn capture(a: &App) -> P {
         if XGetWindowAttributes(d, w, &mut attr) == 0
             || attr.class != 1
             || attr.map_state != 2
-            || attr.x >= x + 530 * scale
-            || attr.y >= y + 168 * scale
+            || attr.x >= x + a.size.w * scale
+            || attr.y >= y + a.size.h * scale
             || attr.x + attr.width <= x
             || attr.y + attr.height <= y
         {
@@ -199,12 +199,12 @@ pub unsafe fn refresh(a: &mut App) -> bool {
         *b = Backdrop::default();
         return false;
     }
-    if !a.transparent || a.opacity == 100 || !b.valid {
+    if !a.transparent || a.cfg.opacity == 100 || !b.valid {
         if a.style.glass == 0. && !b.image.is_null() {
             unsafe { cairo_surface_destroy(b.image) };
             b.image = null_mut()
         }
-        if !a.transparent || a.opacity == 100 {
+        if !a.transparent || a.cfg.opacity == 100 {
             b.valid = false;
             b.next = 0.;
             return false;
@@ -248,7 +248,7 @@ pub unsafe fn paint(c: P, a: &App) {
         return;
     }
     cairo_save(c);
-    cairo_translate(c, 0., -offset(a));
+    cairo_translate(c, -a.shift(), -offset(a));
     cairo_scale(c, 530. / W as f64, 168. / H as f64);
     cairo_set_source_surface(c, a.backdrop.image, 0., 0.);
     cairo_pattern_set_extend(cairo_get_source(c), 3);

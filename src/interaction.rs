@@ -70,10 +70,10 @@ impl Gesture {
     }
 }
 pub fn step(a: &mut App, right: bool) {
-    if (a.slide - a.tab as f64).abs() > 0.06 && a.drag.is_none() {
+    if (a.slide - a.cfg.pages.pos(a.tab)).abs() > 0.06 && a.drag.is_none() {
         return;
     }
-    a.tab = controls::next(a.tab, right);
+    a.tab = a.cfg.pages.next(a.tab, right);
     a.motion.focus = None;
     a.refresh = 0.;
 }
@@ -99,7 +99,7 @@ unsafe extern "C" fn frame(_: P, clock: P, d: P) -> i32 {
         && !a.motion.service
         && a.shown > 0.
         && ((a.open && ((2..=4).contains(&a.tab) || a.buttons.is_null()))
-            || (a.glass && a.opacity < 100 && a.transparent)
+            || (a.cfg.glass && a.cfg.opacity < 100 && a.transparent)
             || a.notice()
             || a.error > a.now()
             || a.spotify_error > a.now())
@@ -132,14 +132,14 @@ pub unsafe extern "C" fn crossing(_: P, _: P, d: P) -> i32 {
     wake(&mut *(d as *mut App));
     0
 }
-pub unsafe fn trigger(region: P) {
+pub unsafe fn trigger(region: P, size: layout::Size, shift: f64) {
     cairo_region_union_rectangle(
         region,
         &Rect {
-            x: 123,
+            x: ((123. + shift) * size.x()).floor() as i32,
             y: 0,
-            w: 284,
-            h: 3,
+            w: (284. * size.x()).ceil() as i32,
+            h: (3. * size.y()).ceil() as i32,
         },
     );
 }
@@ -241,14 +241,14 @@ fn targets(a: &App) -> Vec<BoxArea> {
         }),
         _ => {}
     }
-    for i in 0..6 {
-        r.push((218. + 28. * i as f64, 166., 24., 21.))
+    for i in 0..a.cfg.pages.len() {
+        r.push((a.cfg.pages.left() + 2. + 28. * i as f64, 166., 24., 21.))
     }
     r
 }
 pub unsafe fn ring(c: P, a: &App, k: Color) {
     let Some(index) = a.motion.focus else { return };
-    if (a.slide - a.tab as f64).abs() > 0.05 {
+    if (a.slide - a.cfg.pages.pos(a.tab)).abs() > 0.05 {
         return;
     }
     if let Some(&(x, y, w, h)) = targets(a).get(index) {

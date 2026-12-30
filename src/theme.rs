@@ -84,7 +84,7 @@ pub fn solid(a: &App) -> f64 {
     a.glass_amount * (1. - a.style.glass)
 }
 pub fn contrast(a: &App) -> f64 {
-    solid(a) + a.glass_amount * a.style.glass * low(a.opacity)
+    solid(a) + a.glass_amount * a.style.glass * low(a.cfg.opacity)
 }
 pub fn track(a: &App) -> f64 {
     0.13 + 0.09 * contrast(a)
