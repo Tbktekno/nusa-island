@@ -42,6 +42,7 @@ extern "C" {
     ) -> i32;
     fn XGetWindowAttributes(d: P, w: usize, attrs: *mut Attributes) -> i32;
     fn XFree(p: P) -> i32;
+    fn XCompositeQueryExtension(d: P, event: *mut i32, error: *mut i32) -> i32;
     fn XCompositeNameWindowPixmap(d: P, w: usize) -> usize;
     fn XFreePixmap(d: P, pix: usize) -> i32;
     fn cairo_xlib_surface_create(d: P, pix: usize, visual: P, w: i32, h: i32) -> P;
@@ -106,6 +107,10 @@ unsafe fn below(d: P, mut id: usize) -> Vec<usize> {
 unsafe fn capture(a: &App) -> P {
     let display = gdk_display_get_default();
     let d = gdk_x11_display_get_xdisplay(display);
+    let (mut event, mut error) = (0, 0);
+    if XCompositeQueryExtension(d, &mut event, &mut error) == 0 {
+        return null_mut();
+    }
     let scale = gtk_widget_get_scale_factor(a.w).max(1);
     let (x, y) = (a.origin.0 * scale, a.origin.1 * scale);
     let surface = cairo_image_surface_create(0, W as i32, H as i32);
@@ -157,12 +162,16 @@ unsafe fn capture(a: &App) -> P {
 impl Default for Backdrop {
     fn default() -> Self {
         Self {
+            valid: false,
+            light: 0.,
             image: null_mut(),
             next: 0.,
         }
     }
 }
 pub struct Backdrop {
+    pub valid: bool,
+    pub light: f64,
     image: P,
     next: f64,
 }
@@ -173,20 +182,66 @@ impl Drop for Backdrop {
         }
     }
 }
+fn brightness(pixels: &[u32]) -> f64 {
+    let mut total = 0.;
+    let mut peak: f64 = 0.;
+    for &p in pixels {
+        let y = (54 * ((p >> 16) & 255) + 183 * ((p >> 8) & 255) + 19 * (p & 255)) as f64 / 65280.;
+        peak = peak.max(y);
+        total += y;
+    }
+    0.65 * peak + 0.35 * total / pixels.len() as f64
+}
 pub unsafe fn refresh(a: &mut App) -> bool {
-    if !a.transparent || a.shown == 0. || a.glass_amount == 0. || a.opacity == 100 {
-        a.backdrop = Backdrop::default();
+    let now = a.now();
+    let b = &mut a.backdrop;
+    if a.shown == 0. || a.glass_amount == 0. {
+        *b = Backdrop::default();
         return false;
     }
-    if a.now() < a.backdrop.next {
+    if !a.transparent || a.opacity == 100 || !b.valid {
+        if a.style.glass == 0. && !b.image.is_null() {
+            unsafe { cairo_surface_destroy(b.image) };
+            b.image = null_mut()
+        }
+        if !a.transparent || a.opacity == 100 {
+            b.valid = false;
+            b.next = 0.;
+            return false;
+        }
+    }
+    if now < b.next {
         return false;
     }
     let image = capture(a);
-    a.backdrop = Backdrop {
+    let b = &mut a.backdrop;
+    if image.is_null() {
+        b.next = now + 1.;
+        b.valid = false;
+        return false;
+    }
+    let data = std::slice::from_raw_parts(cairo_image_surface_get_data(image), W * H);
+    if !b.image.is_null()
+        && data == std::slice::from_raw_parts(cairo_image_surface_get_data(b.image), W * H)
+    {
+        cairo_surface_destroy(image);
+        b.valid = true;
+        b.next = now + 0.45;
+        return false;
+    }
+    *b = Backdrop {
         image,
-        next: a.now() + 0.15,
+        valid: true,
+        light: brightness(data),
+        next: now + 0.15,
     };
     true
+}
+#[test]
+fn contrast_sample() {
+    assert_eq!(brightness(&[0xff000000]), 0.);
+    assert_eq!(brightness(&[0xffffffff]), 1.);
+    assert!(brightness(&[0xff000000, 0xffffffff]) > 0.75)
 }
 pub unsafe fn paint(c: P, a: &App) {
     if a.backdrop.image.is_null() {
@@ -209,4 +264,9 @@ fn blur_softens_edges() {
     soften(&mut data);
     assert!(data[31] > data[0] && data[31] < data[32] && data[32] < data[66]);
     assert_eq!(data[66], 0xffffffff);
+}
+impl Backdrop {
+    pub fn delay(&self, now: f64) -> u32 {
+        ((self.next - now) * 1000.).ceil().clamp(150., 1000.) as u32
+    }
 }

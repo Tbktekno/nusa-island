@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.14.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.14.0/nusa-island_1.14.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.14.0) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.15.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.15.0/nusa-island_1.15.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.15.0) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,8 +37,8 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo 'c3f1e4eac7305151bb013b2f16a3c2a7c332ca950876a02bf8515a1e0f7f83d4  nusa-island_1.14.0_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.14.0_amd64.deb
+echo 'da0ef83db596a41949451fbb4af822b45761e8ffca5989631301e5b0d7bb7320  nusa-island_1.15.0_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.15.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -49,7 +49,7 @@ Klik ikon roda gigi di sebelah × saat panel terbuka. Pilih Default atau Liquid 
 
 ![Pengaturan tema](settings.png)
 
-Liquid Glass memburamkan area di belakang panel memakai XComposite. Opasitas lapisan kaca mulai dari 60%. Seret slider untuk memilih 10–100% atau gunakan panah atas dan bawah. Pilihan tersimpan di samping berkas tema. Teks dan ikon tetap tajam. Jika latar jendela tidak tersedia, efek blur dapat hilang. Tanpa compositor X11, latar tetap solid.
+Liquid Glass memburamkan area di belakang panel memakai XComposite. Opasitas lapisan kaca mulai dari 60%. Seret slider untuk memilih 10–100% atau gunakan panah atas dan bawah. Pilihan tersimpan di samping berkas tema. Pada latar terang, Nusa memperkuat lapisan gelap agar tulisan terbaca. Di bawah 40%, teks dan ikon mendapat bayangan halus. Jika compositor X11 atau gambar XComposite tidak tersedia, panel memakai latar solid sampai kaca bisa ditampilkan kembali. Nilai opasitas tersimpan tetap sama.
 
 ![Uji blur pada latar berpola](blur.png)
 

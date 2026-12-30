@@ -245,7 +245,7 @@ pub unsafe fn paint(c: P, a: &App, k: Color) {
         } else {
             "Kota dari IPinfo (IP) · Prakiraan Open-Meteo"
         };
-        text(50., 86., 500, msg, "Sans 14px", WHITE);
+        text(50., 86., 500, msg, visual::BODY, WHITE);
         if !w.loading {
             pill(c, 201., 116., 198., 36., 18., k, 0.15);
             text(
@@ -257,7 +257,7 @@ pub unsafe fn paint(c: P, a: &App, k: Color) {
                 } else {
                     "Aktifkan cuaca"
                 },
-                "Sans Semi-Bold 15px",
+                visual::TITLE,
                 k,
             );
         }
@@ -299,7 +299,7 @@ pub unsafe fn paint(c: P, a: &App, k: Color) {
         MUTED,
         false,
     );
-    pill(c, 222., 48., 1., 104., 0., WHITE, 0.14);
+    visual::rule(c, a, 222., 48., visual::DIVIDER, 104.);
     for (i, h) in f.hours.iter().enumerate() {
         let x = 264. + i as f64 * 63.;
         text(x - 31., 49., 62, &h.time, "Sans Medium 13px", MUTED);

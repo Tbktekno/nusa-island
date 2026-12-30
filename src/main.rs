@@ -20,9 +20,9 @@ use std::{
     time::Instant,
 };
 type Color = (f64, f64, f64);
-const WHITE: Color = (0.97, 0.98, 1.);
-const MUTED: Color = (0.69, 0.72, 0.78);
-const DARK: Color = (0.045, 0.052, 0.072);
+#[path = "theme.rs"]
+mod visual;
+use visual::{DARK, MUTED, WHITE};
 fn accent(name: &str) -> Color {
     let s = name.to_lowercase();
     for (key, color) in [
@@ -46,6 +46,7 @@ struct App {
     settings_open: bool,
     opacity: u8,
     opacity_drag: bool,
+    style: visual::Style,
     backdrop: blur::Backdrop,
     glass: bool,
     glass_amount: f64,
@@ -143,6 +144,11 @@ unsafe fn pill(c: P, x: f64, y: f64, w: f64, h: f64, r: f64, k: Color, a: f64) {
     cairo_fill(c)
 }
 unsafe fn label(c: P, x: f64, y: f64, width: i32, s: &str, font: &str, k: Color, center: bool) {
+    let k = if s == "—" {
+        mix(DARK, MUTED, 0.78)
+    } else {
+        k
+    };
     let l = pango_cairo_create_layout(c);
     let f = pango_font_description_from_string(CString::new(font).unwrap().as_ptr());
     pango_layout_set_font_description(l, f);
@@ -206,6 +212,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         mix(compact.0, expanded.0, a.ease()),
         mix(compact.1, expanded.1, a.ease()),
     );
+    let k = mix(k, WHITE, 0.16 * visual::contrast(a));
     let m = &a.m;
     cairo_save(c);
     cairo_set_operator(c, 0);
@@ -222,6 +229,10 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         ink(c, k, 0.5 * a.motion.hover);
         cairo_set_line_width(c, 3.);
         cairo_stroke(c);
+    }
+    let shadow = a.glass_amount * a.style.glass * visual::low(a.opacity);
+    if shadow > 0. {
+        cairo_push_group(c)
     }
     macro_rules! txt {
         ($x:expr,$y:expr,$w:expr,$s:expr,$font:expr,$color:expr) => {
@@ -245,7 +256,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 $y as f64,
                 $w,
                 $s,
-                "Sans Semi-Bold 14px",
+                visual::BUTTON,
                 $color,
                 true,
             )
@@ -385,13 +396,13 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 14.,
                 107,
                 m.id.split('.').next().unwrap_or(""),
-                "Sans Semi-Bold 14px",
+                visual::BUTTON,
                 k,
                 true,
             );
             btn!(345, 14, 18, "›", k);
         } else {
-            label(c, 212., 14., 176, heading, "Sans Semi-Bold 14px", k, true);
+            label(c, 212., 14., 176, heading, visual::BUTTON, k, true);
         }
         settings::gear(c, 487., 23.);
         btn!(512, 13, 42, "×", MUTED);
@@ -498,6 +509,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 0.45 + 0.55 * f,
             );
         }
+        visual::feedback(c, a, k);
         interaction::ring(c, a, k);
         cairo_restore(c);
         cairo_pop_group_to_source(c);
@@ -516,6 +528,9 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
             k,
             0.85,
         );
+    }
+    if shadow > 0. {
+        visual::paint_shadow(c, shadow)
     }
     cairo_pop_group_to_source(c);
     cairo_paint_with_alpha(c, smooth(a.shown));
@@ -774,7 +789,7 @@ unsafe fn outside(a: &App) -> bool {
 unsafe fn outline(c: P, a: &App) {
     let (w, h) = a.bounds();
     let x = 265. - w / 2.;
-    let r = 24. + 4. * a.ease();
+    let r = visual::RADIUS + 4. * a.ease();
     let q = std::f64::consts::FRAC_PI_2;
     cairo_new_path(c);
     cairo_move_to(c, x - 20., 0.);
@@ -862,6 +877,17 @@ fn toast_alpha(a: &App) -> f64 {
 }
 fn receive(a: &mut App) {
     while let Ok(ev) = a.rx.try_recv() {
+        // History samples alone do not change a stationary capsule.
+        a.motion.redraw |= match &ev {
+            Event::Status(m) if !a.open => {
+                m.clock != a.m.clock
+                    || m.battery != a.m.battery
+                    || m.id != a.m.id
+                    || m.playing != a.m.playing
+                    || m.title != a.m.title
+            }
+            _ => true,
+        };
         match ev {
             Event::Light(id, value, ok) => {
                 if a.light.receive(id, value) && !ok {
@@ -1001,13 +1027,32 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
     if !matches!(a.adjusting, Some((false, _))) {
         dirty |= a.light.animate(dt);
     }
-    dirty |= a.gauges.update(&a.stats, dt);
+    if a.open && a.tab == 3 {
+        dirty |= a.gauges.update(&a.stats, dt);
+    } else {
+        a.gauges.0 = [
+            a.stats.temp.map(|v| f64::from(v.clamp(0, 100))),
+            a.stats.cpu.map(f64::from),
+            a.stats.ram.map(f64::from),
+        ];
+    }
     let old = a.glass_amount;
-    a.glass_amount = (old + if a.glass { dt / 0.24 } else { -dt / 0.24 }).clamp(0., 1.);
+    a.glass_amount = (old
+        + if a.glass {
+            dt / visual::SWITCH
+        } else {
+            -dt / visual::SWITCH
+        })
+    .clamp(0., 1.);
     dirty |= old != a.glass_amount;
     let previous_shown = a.shown;
     let moving = update_visibility(a, dt);
+    let valid = a.backdrop.valid;
     let blur_changed = blur::refresh(a);
+    if valid != a.backdrop.valid && a.settings_open {
+        gtk_widget_queue_draw(a.settings)
+    }
+    dirty |= visual::tick(a, dt);
     let target = accent(if !a.open && a.notice() {
         &a.notes[0].app
     } else {
@@ -1028,10 +1073,25 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
         a.shape = p;
         dirty = true
     }
-    if dirty || moving || blur_changed || std::mem::take(&mut a.motion.redraw) {
+    let requested = std::mem::take(&mut a.motion.redraw);
+    if dirty || moving || blur_changed || requested {
         gtk_widget_queue_draw(a.w)
     }
     (a.shown > 0. || moving) && (dirty || moving || a.motion.countdown > 0.)
+}
+unsafe extern "C" fn composited(screen: P, data: P) {
+    let a = &mut *(data as *mut App);
+    a.transparent =
+        !gdk_screen_get_rgba_visual(screen).is_null() && gdk_screen_is_composited(screen) != 0;
+    if a.transparent {
+        gtk_widget_shape_combine_region(a.w, null_mut())
+    }
+    a.shape = -1;
+    a.motion.redraw = true;
+    if a.settings_open {
+        gtk_widget_queue_draw(a.settings)
+    }
+    interaction::wake(a)
 }
 fn main() {
     unsafe {
@@ -1044,6 +1104,7 @@ fn main() {
             settings_open: false,
             opacity: 60,
             opacity_drag: false,
+            style: Default::default(),
             backdrop: Default::default(),
             glass: false,
             glass_amount: 0.,
@@ -1141,6 +1202,7 @@ fn main() {
                 )
             }
             app.gauges.update(&app.stats, 0.);
+            app.style.metrics = [1.; 3];
             app.light.shown = Some(70.);
             app.weather = weather::preview();
             for (p, file, tab) in [
@@ -1162,6 +1224,7 @@ fn main() {
                 app.progress = p;
                 app.m.battery = Some((82, file == "charging.png"));
                 app.glass = file == "glass.png";
+                app.style.glass = if app.glass { 1. } else { 0. };
                 app.glass_amount = if app.glass { 1. } else { 0. };
                 app.m.playing = file == "panel.png" || app.glass;
                 if file == "idle.png" {
@@ -1242,6 +1305,14 @@ fn main() {
         ] {
             g_signal_connect_data(w, name.as_ptr(), cb, d, null_mut(), 0);
         }
+        g_signal_connect_data(
+            screen,
+            c"composited-changed".as_ptr(),
+            composited as P,
+            d,
+            null_mut(),
+            0,
+        );
         g_signal_connect_data(w, c"draw".as_ptr(), draw as P, d, null_mut(), 0);
         g_signal_connect_data(
             w,

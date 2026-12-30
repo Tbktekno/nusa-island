@@ -16,7 +16,7 @@ impl History {
         cairo_save(c);
         cairo_new_path(c);
         ink(c, k, 0.92);
-        cairo_set_line_width(c, 1.7);
+        cairo_set_line_width(c, visual::STROKE);
         let mut joined = false;
         for (at, v) in &self.0 {
             if let Some(n) = v[i] {

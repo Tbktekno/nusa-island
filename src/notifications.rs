@@ -142,10 +142,16 @@ pub fn click(a: &mut App, x: f64, y: f64) {
             245..=335 => a.quiet = !a.quiet,
             341..=431 => {
                 if let Some(i) = i {
+                    visual::press(a, (341., 123., 90., 34.));
                     a.notes.remove(i);
                 }
             }
-            437..=540 => a.notes.clear(),
+            437..=540 => {
+                if !a.notes.is_empty() {
+                    visual::press(a, (437., 123., 90., 34.))
+                }
+                a.notes.clear()
+            }
             _ => return,
         }
     } else if (44. ..111.).contains(&y) {
@@ -196,7 +202,7 @@ pub unsafe fn draw(c: P, a: &App, k: Color) {
                     49. + 18. * row as f64,
                     390,
                     line,
-                    "Sans 13px",
+                    visual::CAPTION,
                     WHITE,
                     false,
                 )
@@ -250,12 +256,12 @@ pub unsafe fn draw(c: P, a: &App, k: Color) {
             } else {
                 "Belum ada notifikasi baru"
             },
-            "Sans 14px",
+            visual::BODY,
             MUTED,
             false,
         );
     }
-    pill(c, 52., 112., 496., 1., 0., WHITE, 0.10);
+    visual::separator(c, a);
     let filter = if a.inbox.unread {
         "Belum dibaca"
     } else {
@@ -267,7 +273,7 @@ pub unsafe fn draw(c: P, a: &App, k: Color) {
         132.,
         181,
         &format!("{filter} · {n}  ▾"),
-        "Sans Semi-Bold 14px",
+        visual::BUTTON,
         WHITE,
         false,
     );
@@ -285,7 +291,7 @@ pub unsafe fn draw(c: P, a: &App, k: Color) {
             132.,
             90,
             t,
-            "Sans Semi-Bold 14px",
+            visual::BUTTON,
             if x == 245. { status } else { WHITE },
             true,
         )

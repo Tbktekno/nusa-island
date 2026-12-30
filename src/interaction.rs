@@ -99,7 +99,7 @@ unsafe extern "C" fn frame(_: P, clock: P, d: P) -> i32 {
         && !a.motion.service
         && a.shown > 0.
         && ((a.open && ((2..=4).contains(&a.tab) || a.buttons.is_null()))
-            || a.glass
+            || (a.glass && a.opacity < 100 && a.transparent)
             || a.notice()
             || a.error > a.now()
             || a.spotify_error > a.now())
@@ -108,6 +108,8 @@ unsafe extern "C" fn frame(_: P, clock: P, d: P) -> i32 {
         g_timeout_add(
             if a.buttons.is_null() && a.open {
                 64
+            } else if !a.notice() && !a.open && a.error <= a.now() && a.spotify_error <= a.now() {
+                a.backdrop.delay(a.now())
             } else {
                 150
             },
@@ -168,8 +170,7 @@ unsafe extern "C" fn ready(_: i32, _: u32, d: P) -> i32 {
         }
     }
     receive(a);
-    a.motion.redraw = true;
-    if a.shown > 0. || a.notice() || a.open {
+    if (a.motion.redraw && a.shown > 0.) || a.notice() || a.open {
         wake(a)
     }
     1

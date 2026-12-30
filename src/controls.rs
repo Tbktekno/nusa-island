@@ -308,6 +308,19 @@ pub fn click_panel(a: &mut App, x: f64, y: f64) {
     if a.now() < a.control_until {
         return;
     }
+    if !target.1 {
+        let rect = if a.tab == 4 {
+            (
+                52. + 100. * ((x - 48.) / 100.).floor(),
+                if y >= 102. { 102. } else { 44. },
+                92.,
+                56.,
+            )
+        } else {
+            (if target.2 { 310. } else { 45. }, 45., 244., 62.)
+        };
+        visual::press(a, rect)
+    }
     a.control_until = a.now() + 0.5;
     a.refresh = a.now() + 0.4;
     action(
@@ -352,7 +365,7 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                 } else {
                     desc
                 },
-                "Sans 14px",
+                visual::BODY,
                 MUTED,
             );
             if let Some(v) = percent {
@@ -374,7 +387,11 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                     22.,
                     11.,
                     if on { k } else { MUTED },
-                    if on { 1. } else { 0.32 },
+                    if on {
+                        1.
+                    } else {
+                        0.32 + 0.10 * visual::contrast(a)
+                    },
                 );
                 pill(
                     c,
@@ -392,9 +409,9 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
         quick(c, a, k);
         return;
     }
-    pill(c, 52., 112., 496., 1., 0., WHITE, 0.10);
+    visual::separator(c, a);
     if page != 3 {
-        pill(c, 300., 56., 1., 40., 0., WHITE, 0.1);
+        visual::rule(c, a, 300., 56., visual::DIVIDER, 40.);
     }
     match page {
         2 => {
@@ -440,7 +457,7 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
             .into_iter()
             .enumerate()
             {
-                let x = 52. + i as f64 * 172.;
+                let x = visual::EDGE + i as f64 * 172.;
                 if i > 0 {
                     a.history.draw(c, x + 55., i - 1, k)
                 }
@@ -449,6 +466,10 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                 let val = value
                     .map(|v| format!("{v}{unit}"))
                     .unwrap_or_else(|| "—".into());
+                let fade = value.is_some() && a.style.metrics[i] < 1.;
+                if fade {
+                    cairo_push_group(c)
+                }
                 text(
                     x + 60.,
                     66.,
@@ -461,6 +482,10 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                         WHITE
                     },
                 );
+                if fade {
+                    cairo_pop_group_to_source(c);
+                    cairo_paint_with_alpha(c, smooth(a.style.metrics[i]))
+                }
             }
             core_row(c, a, k);
         }
@@ -568,12 +593,12 @@ unsafe fn quick(c: P, a: &App, k: Color) {
             y + 14.,
             98,
             name,
-            "Sans Medium 14px",
+            visual::MEDIUM,
             if i == 4 { WHITE } else { color },
             true,
         );
     }
-    pill(c, 359., 52., 1., 100., 0., WHITE, 0.12);
+    visual::rule(c, a, 359., 52., visual::DIVIDER, 100.);
     for (sound, x, mut val) in [
         (false, 416., a.light.shown.map(|v| v.round() as u8)),
         (true, 497., volume(a)),
@@ -591,7 +616,7 @@ unsafe fn quick(c: P, a: &App, k: Color) {
         cairo_save(c);
         path(c, x - 30., 47., 60., 110., 26.);
         cairo_clip(c);
-        pill(c, x - 30., 47., 60., 110., 0., WHITE, 0.13);
+        pill(c, x - 30., 47., 60., 110., 0., WHITE, visual::track(a));
         let content = |color| {
             if sound {
                 symbol(c, x, 76., color, 3)
@@ -607,7 +632,7 @@ unsafe fn quick(c: P, a: &App, k: Color) {
                 if a.adjusting.is_some_and(|(which, _)| which == sound) {
                     "Sans Bold 18px"
                 } else {
-                    "Sans Semi-Bold 15px"
+                    visual::TITLE
                 },
                 color,
                 true,
@@ -733,7 +758,7 @@ fn gauge_color(v: f64) -> Color {
 }
 
 #[derive(Default)]
-pub struct Gauges([Option<f64>; 3]);
+pub struct Gauges(pub(super) [Option<f64>; 3]);
 impl Gauges {
     pub fn update(&mut self, s: &Stats, dt: f64) -> bool {
         let mut changed = false;
@@ -868,7 +893,7 @@ unsafe fn core_row(c: P, a: &App, k: Color) {
             130.,
             496,
             "Frekuensi core belum tersedia",
-            "Sans 14px",
+            visual::BODY,
             MUTED,
             true,
         );
@@ -899,7 +924,7 @@ unsafe fn core_row(c: P, a: &App, k: Color) {
         let id = start + i;
         let peak = v.is_some() && v.as_ref() == cores.iter().flatten().max();
         if peak {
-            pill(c, x - 18., 120., 101., 36., 12., k, 0.15)
+            pill(c, x - 18., 120., 101., 36., visual::CONTROL_RADIUS, k, 0.15)
         }
         cairo_save(c);
         cairo_translate(c, x, 138.);
@@ -935,16 +960,7 @@ unsafe fn core_row(c: P, a: &App, k: Color) {
         let speed = v
             .map(|n| format!("{:.1} GHz", n as f64 / 1_000_000.))
             .unwrap_or_else(|| "—".into());
-        label(
-            c,
-            x + 21.,
-            128.,
-            72,
-            &speed,
-            "Sans Semi-Bold 15px",
-            WHITE,
-            false,
-        );
+        label(c, x + 21., 128., 72, &speed, visual::TITLE, WHITE, false);
     }
 }
 #[test]

@@ -35,8 +35,6 @@ extern "C" {
     fn gdk_event_get_keyval(e: P, key: *mut u32) -> i32;
     fn cairo_pattern_create_linear(x: f64, y: f64, x2: f64, y2: f64) -> P;
     fn cairo_pattern_add_color_stop_rgba(p: P, t: f64, r: f64, g: f64, b: f64, a: f64);
-    fn cairo_set_source(c: P, p: P);
-    fn cairo_pattern_destroy(p: P);
 }
 unsafe fn gradient(c: P, w: f64, h: f64, stops: &[(f64, Color, f64)]) {
     let p = cairo_pattern_create_linear(0., 0., w, h);
@@ -49,13 +47,12 @@ unsafe fn gradient(c: P, w: f64, h: f64, stops: &[(f64, Color, f64)]) {
 pub unsafe fn surface(c: P, a: &App, bg: Color, k: Color) {
     let t = a.glass_amount;
     let (w, h) = a.bounds();
-    blur::paint(c, a);
-    let alpha = if a.transparent {
-        1. - (1. - a.opacity as f64 / 100.) * t
-    } else {
-        1.
-    };
-    ink(c, mix(bg, (0.035, 0.065, 0.105), 0.65 * t), alpha);
+    if a.style.glass > 0. {
+        blur::paint(c, a)
+    }
+    let alpha = 1. - (1. - visual::tint(a.opacity, a.style.light)) * t * a.style.glass;
+    let base = mix(bg, visual::GLASS, 0.65 * t);
+    ink(c, mix(base, k, 0.046 * visual::solid(a)), alpha);
     cairo_paint(c);
     if t == 0. {
         return;
@@ -87,16 +84,16 @@ pub unsafe fn surface(c: P, a: &App, bg: Color, k: Color) {
     );
     cairo_paint(c);
     outline(c, a);
-    cairo_set_line_width(c, 3.);
+    cairo_set_line_width(c, 2. * visual::DIVIDER);
     gradient(
         c,
         530.,
         0.,
         &[
-            (0., WHITE, 0.86 * t),
+            (0., WHITE, 0.64 * t),
             (0.32, blue, 0.24 * t),
-            (0.58, WHITE, 0.06 * t),
-            (0.91, WHITE, 0.7 * t),
+            (0.58, WHITE, 0.22 * t),
+            (0.91, WHITE, 0.58 * t),
             (1., k, 0.4 * t),
         ],
     );
@@ -144,7 +141,7 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
         51.,
         400,
         "Pilih tampilan Nusa Island.",
-        "Sans 14px",
+        visual::BODY,
         MUTED,
         false,
     );
@@ -177,7 +174,11 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
         ink(
             c,
             (0.05, 0.06, 0.08),
-            if i == 0 { 1. } else { a.opacity as f64 / 100. },
+            if i == 0 || !a.transparent {
+                1.
+            } else {
+                visual::tint(a.opacity, 0.53)
+            },
         );
         cairo_paint(c);
         if i == 1 {
@@ -190,7 +191,7 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
             cairo_paint(c);
             path(c, 143., -24., 244., 72., 24.);
             ink(c, WHITE, 0.55);
-            cairo_set_line_width(c, 3.);
+            cairo_set_line_width(c, 2. * visual::DIVIDER);
             cairo_stroke(c);
         }
         cairo_restore(c);
@@ -205,7 +206,7 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
             191.,
             155,
             title,
-            "Sans Semi-Bold 15px",
+            visual::TITLE,
             if selected { mint } else { WHITE },
             false,
         );
@@ -225,7 +226,7 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
         235.,
         290,
         "Opasitas Liquid Glass",
-        "Sans Medium 14px",
+        visual::MEDIUM,
         WHITE,
         false,
     );
@@ -249,10 +250,12 @@ pub unsafe extern "C" fn draw_settings(_: P, c: P, d: P) -> i32 {
         "Tema aktif, tetapi gagal disimpan."
     } else if a.glass && !a.transparent {
         "Transparansi memerlukan compositor X11."
+    } else if a.glass && a.opacity < 100 && !a.backdrop.valid {
+        "Blur tidak tersedia. Latar solid aktif."
     } else {
         "Perubahan langsung tersimpan."
     };
-    label(c, 26., 301., 400, note, "Sans 13px", MUTED, false);
+    label(c, 26., 301., 400, note, visual::CAPTION, MUTED, false);
     1
 }
 unsafe fn select(a: &mut App, glass: bool) {

@@ -76,7 +76,7 @@ pub fn cycle(a: &mut App) {
 pub unsafe fn bar(c: P, a: &App, k: Color) {
     if let Some((pos, len)) = a.m.timing {
         let f = a.seeking.unwrap_or((pos / len).clamp(0., 1.));
-        pill(c, 54., 106., 282., 3., 1.5, WHITE, 0.19);
+        pill(c, 54., 106., 282., 3., 1.5, WHITE, visual::track(a) + 0.06);
         if f > 0.01 {
             pill(c, 54., 106., 282. * f, 3., 1.5, k, 1.)
         }

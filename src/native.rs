@@ -127,3 +127,9 @@ extern "C" {
     pub fn pango_layout_iter_next_line(iter: P) -> i32;
     pub fn pango_layout_iter_free(iter: P);
 }
+extern "C" {
+    pub fn cairo_pop_group(c: P) -> P;
+    pub fn cairo_mask(c: P, p: P);
+    pub fn cairo_set_source(c: P, p: P);
+    pub fn cairo_pattern_destroy(p: P);
+}
