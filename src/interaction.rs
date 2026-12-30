@@ -188,17 +188,25 @@ fn targets(a: &App) -> Vec<BoxArea> {
     ];
     match a.tab {
         0 => {
+            if a.m.players.len() > 1 {
+                r.push((231., 8., 138., 30.))
+            }
             if !a.m.playing {
-                r.push((42., 44., 513., 66.))
+                r.push((42., 44., 513., 50.))
+            }
+            if a.m.timing.is_some() {
+                r.push((45., 96., 300., 21.))
             }
             for x in [254., 300., 346.] {
                 r.push((x - 22., 117., 44., 46.))
             }
         }
         1 => {
-            if !a.notes.is_empty() {
-                r.push((43., 44., 512., 66.))
+            if notifications::current(a).is_some() {
+                r.push((43., 44., 442., 66.));
+                r.push((493., 44., 55., 66.))
             }
+            r.push((45., 121., 185., 39.));
             for x in [245., 341., 437.] {
                 r.push((x, 121., 90., 39.))
             }
@@ -284,7 +292,13 @@ pub unsafe extern "C" fn key(_: P, e: P, d: P) -> i32 {
                 return 0;
             };
             let (x, y) = (x + w / 2., y + h / 2.);
-            if a.tab == 4 && controls::slider(x, y).is_some() {
+            if a.tab == 0 && a.m.timing.is_some() && (96. ..118.).contains(&y) {
+                if let Some((pos, len)) = a.m.timing {
+                    if matches!(key, 0xff52 | 0xff54) {
+                        media::seek(a, (pos + if key == 0xff52 { 5. } else { -5. }) / len)
+                    }
+                }
+            } else if a.tab == 4 && controls::slider(x, y).is_some() {
                 if matches!(key, 0xff52 | 0xff54) {
                     controls::keyboard_level(a, x > 450., key == 0xff52)
                 }

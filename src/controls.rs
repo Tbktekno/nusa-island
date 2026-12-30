@@ -5,6 +5,9 @@ pub struct Stats {
     pub airplane: Option<bool>,
     pub wifi: Option<bool>,
     pub network: String,
+    pub signal: Option<u8>,
+    pub device: String,
+    pub charge: Option<u8>,
     pub bt: Option<bool>,
     pub mic: Option<bool>,
 
@@ -97,10 +100,72 @@ fn state(s: &str) -> Option<bool> {
         _ => None,
     }
 }
+pub fn sample(previous: &mut Option<(u64, u64)>) -> [Option<u8>; 2] {
+    let now = cpu_time();
+    let cpu = previous.zip(now).and_then(|(old, new)| {
+        let total = new.0.saturating_sub(old.0);
+        percent(total.saturating_sub(new.1.saturating_sub(old.1)), total)
+    });
+    *previous = now;
+    [cpu, memory(&read("/proc/meminfo"))]
+}
+fn signal(s: &str) -> Option<(&str, u8)> {
+    s.lines().find_map(|line| {
+        let (ssid, value) = line.strip_prefix("*:")?.rsplit_once(':')?;
+        Some((ssid, value.parse::<u8>().ok().filter(|v| *v <= 100)?))
+    })
+}
+fn bluetooth(data: &mut Stats) {
+    let list = query(&["bluetoothctl", "devices", "Connected"]);
+    let Some((addr, name)) = list
+        .lines()
+        .find_map(|l| l.strip_prefix("Device ")?.split_once(' '))
+    else {
+        return;
+    };
+    if addr.len() != 17 || !addr.chars().all(|c| c == ':' || c.is_ascii_hexdigit()) {
+        return;
+    }
+    data.device = name.into();
+    let info = query(&["bluetoothctl", "info", addr]);
+    data.charge = info
+        .lines()
+        .find_map(|s| {
+            s.trim()
+                .strip_prefix("Battery Percentage: ")?
+                .rsplit_once('(')?
+                .1
+                .trim_end_matches(')')
+                .parse::<u8>()
+                .ok()
+        })
+        .filter(|v| *v <= 100);
+    if data.charge.is_none() {
+        let address = addr.replace(':', "_");
+        let paths = query(&["upower", "-e"]);
+        if let Some(path) = paths.lines().find(|p| p.contains(&address)) {
+            data.charge = query(&["upower", "-i", path])
+                .lines()
+                .find_map(|s| {
+                    s.trim()
+                        .strip_prefix("percentage:")?
+                        .trim()
+                        .trim_end_matches('%')
+                        .parse::<u8>()
+                        .ok()
+                })
+                .filter(|v| *v <= 100)
+        }
+    }
+}
+#[test]
+fn wifi_signal() {
+    assert_eq!(signal(":Guest:22\n*:Office:5G:85"), Some(("Office:5G", 85)));
+    assert_eq!(signal("*:Bad:101"), None)
+}
 pub fn worker(tx: Sender<Event>) -> Sender<usize> {
     let (send, rx) = channel();
     thread::spawn(move || {
-        let mut previous = cpu_time();
         for page in rx {
             let mut data = Stats::default();
             if matches!(page, 2 | 4) {
@@ -131,22 +196,37 @@ pub fn worker(tx: Sender<Event>) -> Sender<usize> {
                         })
                         .unwrap_or("")
                         .into();
+                    if data.wifi == Some(true) {
+                        let scan = query(&[
+                            "nmcli",
+                            "-t",
+                            "-e",
+                            "no",
+                            "-f",
+                            "IN-USE,SSID,SIGNAL",
+                            "device",
+                            "wifi",
+                            "list",
+                            "--rescan",
+                            "no",
+                        ]);
+                        if let Some((name, power)) = signal(&scan) {
+                            if !name.is_empty() {
+                                data.network = name.into()
+                            }
+                            data.signal = Some(power)
+                        }
+                    }
+                    if data.bt == Some(true) {
+                        bluetooth(&mut data)
+                    }
                 }
                 3 => {
                     data.cores = frequencies(
                         &read("/proc/cpuinfo"),
                         std::path::Path::new("/sys/devices/system/cpu"),
                     );
-                    data.ram = memory(&read("/proc/meminfo"));
                     data.temp = temperature();
-                    if let Some(new) = cpu_time() {
-                        if let Some(old) = previous {
-                            let total = new.0.saturating_sub(old.0);
-                            data.cpu =
-                                percent(total.saturating_sub(new.1.saturating_sub(old.1)), total)
-                        }
-                        previous = Some(new);
-                    }
                 }
                 4 => {
                     data.mic = query(&["pactl", "get-source-mute", "@DEFAULT_SOURCE@"])
@@ -258,45 +338,56 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
         text(x, 130., 204, t, "Sans Medium 15px", WHITE);
         text(x + 212., 126., 20, "↗", "Sans 18px", MUTED);
     };
-    let toggle = |x: f64, g: Glyph, name: &str, desc: &str, active: Option<bool>| {
-        let on = active == Some(true);
-        icon(c, g, x + 12., 77., if on { k } else { MUTED });
-        text(x + 40., 54., 136, name, "Sans Semi-Bold 17px", WHITE);
-        text(
-            x + 40.,
-            80.,
-            140,
-            if active.is_none() {
-                "Tidak tersedia"
-            } else {
-                desc
-            },
-            "Sans 14px",
-            MUTED,
-        );
-        if active.is_some() {
-            pill(
-                c,
-                x + 188.,
-                66.,
-                40.,
-                22.,
-                11.,
-                if on { k } else { MUTED },
-                if on { 1. } else { 0.32 },
+    let toggle =
+        |x: f64, g: Glyph, name: &str, desc: &str, active: Option<bool>, percent: Option<u8>| {
+            let on = active == Some(true);
+            icon(c, g, x + 12., 77., if on { k } else { MUTED });
+            text(x + 40., 54., 136, name, "Sans Semi-Bold 17px", WHITE);
+            text(
+                x + 40.,
+                80.,
+                if percent.is_some() { 130 } else { 178 },
+                if active.is_none() {
+                    "Tidak tersedia"
+                } else {
+                    desc
+                },
+                "Sans 14px",
+                MUTED,
             );
-            pill(
-                c,
-                x + if on { 209. } else { 191. },
-                69.,
-                16.,
-                16.,
-                8.,
-                if on { DARK } else { WHITE },
-                1.,
-            );
-        }
-    };
+            if let Some(v) = percent {
+                text(
+                    x + 181.,
+                    84.,
+                    56,
+                    &format!("{v}%"),
+                    "Sans Semi-Bold 13px",
+                    k,
+                )
+            }
+            if active.is_some() {
+                pill(
+                    c,
+                    x + 188.,
+                    54.,
+                    40.,
+                    22.,
+                    11.,
+                    if on { k } else { MUTED },
+                    if on { 1. } else { 0.32 },
+                );
+                pill(
+                    c,
+                    x + if on { 209. } else { 191. },
+                    57.,
+                    16.,
+                    16.,
+                    8.,
+                    if on { DARK } else { WHITE },
+                    1.,
+                );
+            }
+        };
     if page == 4 {
         quick(c, a, k);
         return;
@@ -319,17 +410,23 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                     &s.network
                 },
                 s.wifi,
+                s.signal,
             );
             toggle(
                 320.,
                 Glyph::Bluetooth,
                 "Bluetooth",
                 if s.bt == Some(true) {
-                    "Aktif"
+                    if s.device.is_empty() {
+                        "Belum terhubung"
+                    } else {
+                        &s.device
+                    }
                 } else {
                     "Nonaktif"
                 },
                 s.bt,
+                s.charge,
             );
             link(52., "Pengaturan jaringan");
             link(320., "Kelola perangkat");
@@ -344,6 +441,9 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
             .enumerate()
             {
                 let x = 52. + i as f64 * 172.;
+                if i > 0 {
+                    a.history.draw(c, x + 55., i - 1, k)
+                }
                 gauge(c, g, x + 23., 76., a.gauges.0[i]);
                 text(x + 60., 50., 112, name, "Sans Medium 13px", MUTED);
                 let val = value
@@ -351,10 +451,10 @@ pub unsafe fn paint(c: P, a: &App, page: usize, k: Color) {
                     .unwrap_or_else(|| "—".into());
                 text(
                     x + 60.,
-                    69.,
+                    66.,
                     112,
                     &val,
-                    "Sans Semi-Bold 24px",
+                    "Sans Semi-Bold 22px",
                     if value.is_some_and(|v| v >= 90) {
                         (1., 0.48, 0.39)
                     } else {
@@ -504,7 +604,11 @@ unsafe fn quick(c: P, a: &App, k: Color) {
                 121.,
                 60,
                 &val.map(|v| format!("{v}%")).unwrap_or("—".into()),
-                "Sans Semi-Bold 15px",
+                if a.adjusting.is_some_and(|(which, _)| which == sound) {
+                    "Sans Bold 18px"
+                } else {
+                    "Sans Semi-Bold 15px"
+                },
                 color,
                 true,
             );
@@ -528,7 +632,7 @@ unsafe fn quick(c: P, a: &App, k: Color) {
         cairo_restore(c);
     }
 }
-unsafe fn symbol(c: P, x: f64, y: f64, color: Color, id: u8) {
+pub(super) unsafe fn symbol(c: P, x: f64, y: f64, color: Color, id: u8) {
     cairo_save(c);
     cairo_translate(c, x, y);
     ink(c, color, 1.);
@@ -793,6 +897,10 @@ unsafe fn core_row(c: P, a: &App, k: Color) {
     for (i, v) in cores.iter().skip(start).take(PER_PAGE).enumerate() {
         let x = 300. + (i as f64 - count as f64 / 2.) * 106. + 15.;
         let id = start + i;
+        let peak = v.is_some() && v.as_ref() == cores.iter().flatten().max();
+        if peak {
+            pill(c, x - 18., 120., 101., 36., 12., k, 0.15)
+        }
         cairo_save(c);
         cairo_translate(c, x, 138.);
         ink(c, k, 1.);
@@ -861,4 +969,11 @@ pub fn keyboard_level(a: &mut App, sound: bool, up: bool) {
         let next = (v as i32 + if up { 5 } else { -5 }).clamp(if sound { 0 } else { 10 }, 100);
         adjust(a, sound, 157. - 1.1 * next as f64, true);
     }
+}
+pub unsafe fn pin(c: P, x: f64, y: f64, k: Color) {
+    cairo_save(c);
+    cairo_translate(c, x, y);
+    cairo_scale(c, 0.55, 0.55);
+    symbol(c, 0., 0., k, 2);
+    cairo_restore(c)
 }

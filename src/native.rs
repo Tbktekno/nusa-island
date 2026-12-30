@@ -109,3 +109,21 @@ extern "C" {
     pub fn cairo_stroke(c: P);
     pub fn cairo_curve_to(c: P, x: f64, y: f64, x1: f64, y1: f64, x2: f64, y2: f64);
 }
+
+extern "C" {
+    pub fn gdk_pixbuf_new_from_file_at_scale(path: S, w: i32, h: i32, preserve: i32, error: P)
+        -> P;
+    pub fn gdk_cairo_set_source_pixbuf(c: P, pix: P, x: f64, y: f64);
+    pub fn g_filename_from_uri(uri: S, host: P, error: P) -> *mut i8;
+    pub fn g_free(p: P);
+    pub fn gtk_icon_theme_get_default() -> P;
+    pub fn gtk_icon_theme_load_icon(theme: P, name: S, size: i32, flags: i32, error: P) -> P;
+}
+extern "C" {
+    pub fn gtk_widget_create_pango_layout(w: P, text: S) -> P;
+    pub fn pango_layout_set_wrap(layout: P, mode: i32);
+    pub fn pango_layout_get_iter(layout: P) -> P;
+    pub fn pango_layout_iter_get_index(iter: P) -> i32;
+    pub fn pango_layout_iter_next_line(iter: P) -> i32;
+    pub fn pango_layout_iter_free(iter: P);
+}

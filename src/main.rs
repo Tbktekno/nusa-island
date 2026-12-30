@@ -1,7 +1,10 @@
 mod blur;
 mod brightness;
+mod history;
 mod icons;
 mod interaction;
+mod media;
+mod notifications;
 mod settings;
 mod weather;
 use icons::{icon, Glyph};
@@ -62,7 +65,12 @@ struct App {
     tx: Sender<Event>,
     rx: Receiver<Event>,
     m: Media,
-    notes: Vec<(String, String)>,
+    notes: Vec<notifications::Note>,
+    inbox: notifications::Inbox,
+    cover: Option<media::Cover>,
+    select: Sender<String>,
+    seeking: Option<f64>,
+    history: history::History,
     open: bool,
     quiet: bool,
     offline: bool,
@@ -251,7 +259,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
 
         if a.notice() {
             cairo_push_group(c);
-            txt!(98, 15, 144, &a.notes[0].1, "Semi-Bold 13", WHITE);
+            txt!(98, 15, 144, &a.notes[0].title, "Semi-Bold 13", WHITE);
             cairo_pop_group_to_source(c);
             cairo_paint_with_alpha(c, toast_alpha(a));
         } else if m.playing {
@@ -340,6 +348,9 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         if !a.notes.is_empty() {
             pill(c, 243., 21., 6., 6., 3., k, 1.)
         }
+        if a.pinned {
+            controls::pin(c, 310., 10., k)
+        }
         btn!(254, 15, 56, &m.clock, (1., 1., 1.));
 
         cairo_restore(c);
@@ -366,17 +377,36 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
                 "Cuaca",
             ][a.tab]
         };
-        label(c, 212., 14., 176, heading, "Sans Semi-Bold 14px", k, true);
+        if a.tab == 0 && m.players.len() > 1 {
+            pill(c, 231., 8., 138., 30., 15., k, 0.13);
+            label(
+                c,
+                240.,
+                14.,
+                107,
+                m.id.split('.').next().unwrap_or(""),
+                "Sans Semi-Bold 14px",
+                k,
+                true,
+            );
+            btn!(345, 14, 18, "›", k);
+        } else {
+            label(c, 212., 14., 176, heading, "Sans Semi-Bold 14px", k, true);
+        }
         settings::gear(c, 487., 23.);
         btn!(512, 13, 42, "×", MUTED);
         cairo_save(c);
         cairo_translate(c, -560. * a.slide, 0.);
         wave(c, a, 56., 77., 1.45, k);
         vinyl(c, a.angle, k);
+        if let Some(art) = &a.cover {
+            media::cover(c, art)
+        }
+        media::bar(c, a, k);
         let name = m.id.split('.').next().unwrap_or("");
         txt!(
             112,
-            53,
+            46,
             337,
             if m.title.is_empty() {
                 "Belum ada lagu"
@@ -403,7 +433,7 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
         } else {
             format!("{}   ·   {}", name.to_string(), m.artist)
         };
-        txt!(112, 82, 337, &sub, "Medium 13", k);
+        txt!(112, 73, 337, &sub, "Medium 13", k);
         cairo_save(c);
         cairo_translate(c, 198., -28.);
         pill(c, 79., 146., 46., 46., 23., k, 1.);
@@ -427,56 +457,20 @@ unsafe extern "C" fn draw(_: P, c: P, data: P) -> i32 {
 
         cairo_restore(c);
         cairo_translate(c, 560., 0.);
-        icon(c, Glyph::Bell, 66., 76., k);
-        pill(c, 52., 112., 496., 1., 0., WHITE, 0.10);
-        if let Some((app, msg)) = a.notes.get(a.page) {
-            let entrance = if a.notice() {
-                smooth((4. + a.now() - a.toast) / 0.22)
-            } else {
-                1.
-            };
-            cairo_save(c);
-            let scale = 0.96 + 0.04 * entrance;
-            cairo_translate(c, 300. * (1. - scale), 76. * (1. - scale));
-            cairo_scale(c, scale, scale);
-            cairo_push_group(c);
-            txt!(96, 53, 368, app, "Medium 13", k);
-            txt!(96, 75, 400, msg, "Semi-Bold 16", WHITE);
-            btn!(504, 67, 44, "›", k);
-            cairo_pop_group_to_source(c);
-            cairo_paint_with_alpha(c, entrance);
-            cairo_restore(c);
+        let entrance = if a.notice() {
+            smooth((4. + a.now() - a.toast) / 0.22)
         } else {
-            txt!(
-                96,
-                67,
-                440,
-                if a.offline {
-                    "Akses D-Bus tidak tersedia"
-                } else if a.quiet {
-                    "Penerimaan dijeda"
-                } else {
-                    "Belum ada notifikasi baru"
-                },
-                "14",
-                MUTED
-            )
-        }
-        txt!(
-            52,
-            132,
-            192,
-            &format!("Notifikasi  ·  {}", a.notes.len()),
-            "Semi-Bold 14",
-            WHITE
-        );
-        for (x, t) in [
-            (245., if a.quiet { "Lanjut" } else { "Jeda" }),
-            (341., "Hapus"),
-            (437., "Kosongkan"),
-        ] {
-            btn!(x, 132, 90, t, if x == 245. { k } else { WHITE });
-        }
+            1.
+        };
+        cairo_save(c);
+        let scale = 0.96 + 0.04 * entrance;
+        cairo_translate(c, 300. * (1. - scale), 76. * (1. - scale));
+        cairo_scale(c, scale, scale);
+        cairo_push_group(c);
+        notifications::draw(c, a, k);
+        cairo_pop_group_to_source(c);
+        cairo_paint_with_alpha(c, entrance);
+        cairo_restore(c);
         cairo_restore(c);
         for page in 2..=5 {
             if (page as f64 - a.slide).abs() < 1. {
@@ -539,6 +533,12 @@ unsafe extern "C" fn press(_: P, e: P, d: P) -> i32 {
         interaction::wake(a);
         gtk_widget_queue_draw(a.w);
         a.drag = Some((x, y, a.slide));
+        if a.open && a.tab == 0 && a.slide < 0.03 && a.m.timing.is_some() {
+            let (u, v) = layout_point(true, x, y);
+            if (45. ..345.).contains(&u) && (96. ..118.).contains(&v) {
+                a.seeking = Some(media::fraction(u));
+            }
+        }
         if a.open && a.tab == 4 && (a.slide - 4.).abs() < 0.03 {
             let (x, y) = layout_point(true, x, y);
             if let Some(sound) = controls::slider(x, y) {
@@ -555,6 +555,11 @@ unsafe extern "C" fn motion(_: P, e: P, d: P) -> i32 {
         let (mut x, mut y) = (0., 0.);
         gdk_event_get_coords(e, &mut x, &mut y);
         if a.open {
+            if a.seeking.is_some() {
+                a.seeking = Some(media::fraction(layout_point(true, x, y).0));
+                gtk_widget_queue_draw(a.w);
+                return 1;
+            }
             if let Some((sound, _)) = a.adjusting {
                 controls::adjust(a, sound, y / SCALE, false);
                 gtk_widget_queue_draw(a.w);
@@ -615,6 +620,11 @@ unsafe extern "C" fn click(_: P, e: P, d: P) -> i32 {
     let Some((sx, sy, _)) = a.drag.take() else {
         return 0;
     };
+    if a.seeking.take().is_some() {
+        media::seek(a, media::fraction(layout_point(true, x, y).0));
+        gtk_widget_queue_draw(a.w);
+        return 1;
+    }
     if let Some((sound, _)) = a.adjusting {
         controls::adjust(a, sound, y / SCALE, true);
         gtk_widget_queue_draw(a.w);
@@ -654,7 +664,9 @@ unsafe fn activate(a: &mut App, d: P, x: f64, y: f64) -> i32 {
     }
 
     if y < 43. {
-        if x > 510. {
+        if a.tab == 0 && a.m.players.len() > 1 && (231. ..369.).contains(&x) {
+            media::cycle(a)
+        } else if x > 510. {
             gtk_main_quit()
         } else if (464. ..510.).contains(&x) {
             settings::show(a, d);
@@ -694,18 +706,8 @@ unsafe fn activate(a: &mut App, d: P, x: f64, y: f64) -> i32 {
                 ],
             )
         }
-    } else if a.tab == 1 && (122. ..160.).contains(&y) {
-        if (437. ..527.).contains(&x) {
-            a.notes.clear();
-            a.page = 0
-        } else if (341. ..431.).contains(&x) && !a.notes.is_empty() {
-            a.notes.remove(a.page);
-            a.page = 0
-        } else if (245. ..335.).contains(&x) {
-            a.quiet = !a.quiet
-        }
-    } else if a.tab == 1 && (44. ..111.).contains(&y) && !a.notes.is_empty() {
-        a.page = (a.page + 1) % a.notes.len()
+    } else if a.tab == 1 {
+        notifications::click(a, x, y)
     }
     gtk_widget_queue_draw(a.w);
     1
@@ -742,6 +744,7 @@ unsafe fn collapse(a: &mut App) {
     a.core_page = 0;
     a.open = false;
     a.motion.pause_switch = false;
+    a.seeking = None;
     a.drag = None;
     a.adjusting = None;
     interaction::unwatch(a);
@@ -877,16 +880,18 @@ fn receive(a: &mut App) {
                         2 => {
                             a.stats.wifi = data.wifi;
                             a.stats.bt = data.bt;
+                            a.stats.device = data.device;
+                            a.stats.charge = data.charge;
+                            a.stats.signal = data.signal;
                             a.stats.network = data.network
                         }
                         3 => {
                             a.stats.temp = data.temp;
-                            a.stats.cpu = data.cpu;
+
                             a.stats.cores = data.cores;
                             a.core_page = a
                                 .core_page
                                 .min(a.stats.cores.len().saturating_sub(1) / controls::PER_PAGE);
-                            a.stats.ram = data.ram;
                         }
                         _ => {
                             a.stats.mic = data.mic;
@@ -897,10 +902,23 @@ fn receive(a: &mut App) {
                 }
             }
             Event::Weather(data) => weather::finish(a, data),
+            Event::Art(cover) => a.cover = cover,
             Event::Status(m) => {
+                a.history.push(a.now(), m.sample);
+                [a.stats.cpu, a.stats.ram] = m.sample;
+                if a.seeking.is_some()
+                    && (m.id != a.m.id
+                        || m.track != a.m.track
+                        || m.title != a.m.title
+                        || m.timing.is_none())
+                {
+                    a.drag = None;
+                    a.seeking = None
+                }
                 if a.open
                     && a.tab < 2
                     && m.playing != a.m.playing
+                    && !(a.tab == 0 && m.id != a.m.id && m.players.len() > 1)
                     && a.drag.is_none()
                     && a.motion.focus.is_none()
                 {
@@ -918,11 +936,12 @@ fn receive(a: &mut App) {
                 a.spotify_error = a.now() + 4.;
             }
             Event::Error => a.error = a.now() + 3.,
-            Event::Notice(app, s) => {
+            Event::Notice(note) => {
                 if !a.quiet {
-                    a.notes.insert(0, (app, s));
+                    a.notes.insert(0, note);
                     a.notes.truncate(20);
                     a.page = 0;
+                    notifications::reset(a);
                     a.toast = a.now() + 4.
                 }
             }
@@ -990,7 +1009,7 @@ unsafe fn advance(a: &mut App, dt: f64) -> bool {
     let moving = update_visibility(a, dt);
     let blur_changed = blur::refresh(a);
     let target = accent(if !a.open && a.notice() {
-        &a.notes[0].0
+        &a.notes[0].app
     } else {
         &a.m.id
     });
@@ -1018,6 +1037,7 @@ fn main() {
     unsafe {
         let (tx, rx, pipe) = interaction::events();
         let now = Instant::now();
+        let (select, selection) = channel();
         let mut app = Box::new(App {
             weather: Default::default(),
             settings: null_mut(),
@@ -1044,6 +1064,11 @@ fn main() {
             rx,
             m: Media::default(),
             notes: vec![],
+            inbox: Default::default(),
+            cover: None,
+            select,
+            seeking: None,
+            history: Default::default(),
             open: false,
             quiet: false,
             offline: false,
@@ -1081,16 +1106,26 @@ fn main() {
                 volume: "65%".into(),
                 clock: "17:42".into(),
                 date: "12 Mei 2026".into(),
+                timing: Some((82., 215.)),
+                players: vec!["spotify".into(), "browser".into()],
+                ..Default::default()
             };
-            app.notes
-                .push(("Telegram".into(), "Rapat dimulai 10 menit lagi".into()));
+            app.notes.push(notifications::Note::new(
+                "Telegram",
+                "",
+                "Rapat dimulai 10 menit lagi",
+                "",
+            ));
             app.color = accent("spotify");
 
             app.stats = controls::Stats {
                 airplane: Some(false),
                 wifi: Some(true),
                 network: "Rumah 5G".into(),
-                bt: Some(false),
+                bt: Some(true),
+                device: "Headphones".into(),
+                signal: Some(87),
+                charge: Some(64),
                 temp: Some(60),
                 cpu: Some(24),
                 cores: [400, 3200, 1800, 2400, 800, 3200, 1500, 3000]
@@ -1099,6 +1134,12 @@ fn main() {
                 ram: Some(92),
                 mic: Some(false),
             };
+            for i in 0..60 {
+                app.history.push(
+                    i as f64,
+                    [Some(((i as u16 * 23) % 71) as u8), Some(70 + i % 18)],
+                )
+            }
             app.gauges.update(&app.stats, 0.);
             app.light.shown = Some(70.);
             app.weather = weather::preview();
@@ -1124,6 +1165,8 @@ fn main() {
                 app.glass_amount = if app.glass { 1. } else { 0. };
                 app.m.playing = file == "panel.png" || app.glass;
                 if file == "idle.png" {
+                    app.m.timing = None;
+                    app.m.players.clear();
                     app.m.id.clear();
                     app.m.artist.clear();
                     app.m.title.clear();
@@ -1216,7 +1259,7 @@ fn main() {
             null_mut(),
             0,
         );
-        let monitor = start(app.tx.clone());
+        let monitor = start(app.tx.clone(), selection);
         gtk_widget_show(w);
         shape(&mut app);
         interaction::listen(&mut app);

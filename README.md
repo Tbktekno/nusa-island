@@ -2,7 +2,7 @@
 
 Panel untuk **Linux Mint Cinnamon 22.x · X11 · amd64**. Kontrol musik, baca notifikasi, dan atur perangkat dari tepi atas layar.
 
-**[Unduh installer v1.13.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.13.0/nusa-island_1.13.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.13.0) · [Instal lewat APT](#instal-lewat-apt)
+**[Unduh installer v1.14.0 (.deb)](https://github.com/Tbktekno/nusa-island/releases/download/v1.14.0/nusa-island_1.14.0_amd64.deb)** · [Catatan rilis](https://github.com/Tbktekno/nusa-island/releases/tag/v1.14.0) · [Instal lewat APT](#instal-lewat-apt)
 
 ![Pemutar musik dengan tema Liquid Glass](glass.png)
 
@@ -37,8 +37,8 @@ Tutup dan buka kembali Nusa Island setelah pembaruan.
 Buka terminal di folder unduhan. Perintah pertama memeriksa checksum installer rilis manual.
 
 ```bash
-echo '71b0c027ed834737f1a7c51fa0d33866e73a39a71973dad6dac60a1c7c52fafb  nusa-island_1.13.0_amd64.deb' | sha256sum -c - &&
-sudo apt install ./nusa-island_1.13.0_amd64.deb
+echo 'c3f1e4eac7305151bb013b2f16a3c2a7c332ca950876a02bf8515a1e0f7f83d4  nusa-island_1.14.0_amd64.deb' | sha256sum -c - &&
+sudo apt install ./nusa-island_1.14.0_amd64.deb
 ```
 
 Buka **Nusa Island** dari menu aplikasi atau jalankan `nusa-island`. Untuk menjalankannya saat login, tambahkan perintah tersebut ke **Startup Applications**. Gunakan `sudo apt remove nusa-island` untuk menghapus aplikasi.
@@ -77,9 +77,12 @@ Panel mulai bersembunyi 1.000 ms setelah kursor keluar dari mode ringkas atau di
 
 Klik di luar panel untuk langsung meringkasnya. Ikon gelombang di kiri judul bergerak saat pemutar berstatus aktif dan berhenti saat dijeda. Klik kapsul untuk membuka, jam untuk meringkas, × untuk keluar. Panel menggantung di tepi atas monitor utama. Ukurannya saat terbuka 530 × 168 piksel logis. Seret ke kiri atau kanan untuk berpindah satu halaman. Bisa juga klik titik di bawah atau gunakan gulir touchpad. Klik kapsul saat judul pemberitahuan tampil untuk langsung membuka notifikasi. Gunakan satu instans saja.
 
-- Pemutar MPRIS yang sedang bermain mendapat prioritas. Tombol tengah mengubah status putar. Tombol di sampingnya berpindah lagu jika pemutar mendukung. Warna mengikuti nama aplikasi melalui palet bawaan. Gelombang dekoratif mengikuti status putar.
+- Jika beberapa pemutar MPRIS tersedia, klik nama pemutar di atas untuk berpindah. Pilihan berlaku hingga pemutar keluar atau Nusa dimulai ulang. Klik atau seret garis waktu untuk mencari posisi jika durasi dan posisi tersedia. Saat garis waktu mendapat fokus, ↑ dan ↓ menggeser lima detik. Dukungan seek bergantung pada pemutar.
+- Sampul di tengah piringan memakai berkas lokal `file:///` hingga 8 MiB. Nusa menyimpan satu gambar mini di RAM. Tautan web dan gambar yang gagal dibuka memakai warna pemutar.
+- Secara bawaan pemutar MPRIS yang sedang bermain mendapat prioritas. Tombol tengah mengubah status putar. Tombol di sampingnya berpindah lagu jika pemutar mendukung. Warna mengikuti nama aplikasi melalui palet bawaan. Gelombang dekoratif mengikuti status putar.
 - Volume diatur melalui slider kanan di Kontrol Cepat. Piringan hitam tetap terlihat dan diam saat tidak ada lagu.
-- Klik baris notifikasi untuk melihat item berikutnya. Hapus membuang item terpilih dan Kosongkan mengosongkan daftar. Jeda menghentikan penambahan item di Nusa. Notifikasi sistem tetap berjalan. Judul dapat terlihat di layar selama empat detik. Nusa membaca panggilan Notify lewat dbus-monitor dan hanya menyimpan hingga 20 pasangan aplikasi dan judul di RAM. Kebijakan D-Bus dapat membatasi akses.
+- Klik teks notifikasi untuk membuka detail. Klik lagi untuk membaca halaman berikutnya sampai selesai. Tombol › menandai pesan sebagai dibaca dan berpindah ke pesan berikutnya. Klik **Semua** untuk memfilter pesan yang belum dibaca. **Hapus** membuang pesan terpilih dan **Kosongkan** menghapus seluruh riwayat termasuk pesan yang tersembunyi oleh filter.
+- **Jeda** menghentikan penerimaan di Nusa saja. Nusa membaca panggilan Notify melalui dbus-monitor dan menyimpan hingga 20 notifikasi di RAM, termasuk judul, isi (masing-masing hingga 1.024 karakter), nama aplikasi, nama ikon, waktu, dan status baca. Judul dapat tampil selama empat detik. Kebijakan D-Bus dapat membatasi akses.
 - Periksa pemutar dengan playerctl -l dan perangkat suara dengan pactl info. Spotify web biasanya terdeteksi sebagai browser.
 
 ## Halaman tambahan
@@ -88,11 +91,11 @@ Pilih titik di bawah panel atau geser antarhalaman Musik, Notifikasi, Koneksi, S
 
 ![Koneksi](koneksi.png)
 
-Klik Wi-Fi atau Bluetooth untuk menyalakan atau mematikan radio. Mematikan radio memutus koneksi aktif. Tombol bawah membuka pengaturan jaringan Cinnamon dan Blueman.
+Persentase Wi-Fi menunjukkan kekuatan sinyal. Bluetooth menampilkan perangkat pertama yang terhubung dan sisa baterai jika dilaporkan oleh BlueZ atau UPower. Klik Wi-Fi atau Bluetooth untuk menyalakan atau mematikan radio. Mematikan radio memutus koneksi aktif. Tombol bawah membuka pengaturan jaringan Cinnamon dan Blueman.
 
 ![Sistem](sistem.png)
 
-Ikon chip bernomor di bawah indikator Sistem menampilkan frekuensi setiap core. Klik panah kiri atau kanan untuk melihat empat core berikutnya atau sebelumnya. Nusa membaca frekuensi sekitar sekali per detik dari `cpuinfo_cur_freq`, lalu `scaling_cur_freq` atau `/proc/cpuinfo` jika diperlukan. Nilai bisa berupa estimasi driver. Thread pada satu core fisik dikelompokkan berdasarkan soket dan ID core, dengan frekuensi tertinggi yang dilaporkan. Jika topologi tidak tersedia, setiap CPU logis ditampilkan terpisah.
+Grafik CPU dan RAM menyimpan hingga 60 sampel terakhir selama satu menit. Sorotan menandai core dengan frekuensi tertinggi, termasuk jika beberapa core sama cepat. Ikon chip bernomor di bawah indikator Sistem menampilkan frekuensi setiap core. Klik panah kiri atau kanan untuk melihat empat core berikutnya atau sebelumnya. Nusa membaca frekuensi sekitar sekali per detik dari `cpuinfo_cur_freq`, lalu `scaling_cur_freq` atau `/proc/cpuinfo` jika diperlukan. Nilai bisa berupa estimasi driver. Thread pada satu core fisik dikelompokkan berdasarkan soket dan ID core, dengan frekuensi tertinggi yang dilaporkan. Jika topologi tidak tersedia, setiap CPU logis ditampilkan terpisah.
 
 ![Contoh frekuensi per core](cores.png)
 
@@ -101,6 +104,8 @@ Cincin suhu mencapai satu putaran pada 100 °C. CPU dan RAM mencapai satu putara
 Suhu adalah nilai tertinggi dari sensor CPU atau SoC yang dikenali di sysfs. CPU menampilkan rata-rata pemakaian antarsampel, RAM dihitung dari MemAvailable. Tanda — berarti data belum tersedia.
 
 ![Kontrol cepat](kontrol.png)
+
+Persentase diperbarui saat slider digeser. Ikon pin di sudut kapsul menunjukkan **Tetap tampil** aktif.
 
 Klik Wi-Fi, Bluetooth, atau Mikrofon untuk mengubah status. Pesawat memakai rfkill untuk memblokir semua radio. Mematikannya membuka semua blokir perangkat lunak, termasuk yang sudah ada sebelumnya. Audio membuka pengaturan suara. Tetap tampil menonaktifkan auto-hide selama sesi ini. Klik atau seret slider kiri untuk kecerahan (10–100%) dan kanan untuk volume (0–100%). Lepaskan untuk menerapkan nilai. Mengatur volume di atas nol juga membuka senyap.
 

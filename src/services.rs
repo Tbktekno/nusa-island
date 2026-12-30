@@ -7,6 +7,11 @@ use std::{
 };
 #[derive(Default, Clone, PartialEq)]
 pub struct Media {
+    pub sample: [Option<u8>; 2],
+    pub players: Vec<String>,
+    pub timing: Option<(f64, f64)>,
+    pub art: String,
+    pub track: String,
     pub battery: Option<(u8, bool)>,
     pub id: String,
     pub title: String,
@@ -21,7 +26,8 @@ pub enum Event {
     Light(u64, Option<u8>, bool),
     Stats(usize, crate::controls::Stats),
     Status(Media),
-    Notice(String, String),
+    Notice(crate::notifications::Note),
+    Art(Option<crate::media::Cover>),
     Offline,
     Error,
     SpotifyFailed,
@@ -47,10 +53,17 @@ pub fn action(tx: Sender<Event>, bin: &'static str, args: Vec<String>) {
         }
     });
 }
-pub fn start(tx: Sender<Event>) -> Option<std::process::Child> {
+pub fn start(
+    tx: Sender<Event>,
+    selection: std::sync::mpsc::Receiver<String>,
+) -> Option<std::process::Child> {
     let out = tx.clone();
+    let mut preferred = String::new();
+    let mut previous = None;
+    let mut last_art = String::new();
     thread::spawn(move || loop {
         let mut m = Media::default();
+        m.sample = crate::controls::sample(&mut previous);
         m.battery = system_battery(std::path::Path::new("/sys/class/power_supply"));
         let time = get("date", &["+%H:%M %d %m %Y"]);
         let t: Vec<_> = time.split_whitespace().collect();
@@ -67,26 +80,58 @@ pub fn start(tx: Sender<Event>) -> Option<std::process::Child> {
                 t[3]
             );
         }
-        for id in get("playerctl", &["-l"]).lines() {
-            let status = get("playerctl", &["-p", id, "status"]);
-            if status == "Playing" || m.id.is_empty() {
-                m.id = id.into();
-                m.playing = status == "Playing";
+        m.players = get("playerctl", &["-l"])
+            .lines()
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        if let Some(id) = selection.try_iter().last() {
+            preferred = id
+        }
+        if !m.players.contains(&preferred) {
+            preferred.clear()
+        }
+        for id in &m.players {
+            if !preferred.is_empty() && id != &preferred {
+                continue;
             }
-            if m.playing {
+            let playing = get("playerctl", &["-p", id, "status"]) == "Playing";
+            if playing || m.id.is_empty() {
+                m.id = id.clone();
+                m.playing = playing
+            }
+            if playing {
                 break;
             }
         }
         if !m.id.is_empty() {
             let info = get(
                 "playerctl",
-                &["-p", &m.id, "metadata", "--format", "{{title}}\t{{artist}}"],
+                &[
+                    "-p",
+                    &m.id,
+                    "metadata",
+                    "--format",
+                    "{{title}}\t{{artist}}\t{{mpris:length}}\t{{mpris:artUrl}}\t{{mpris:trackid}}",
+                ],
             );
-            let (a, b) = info.split_once('\t').unwrap_or((&info, ""));
-            {
-                m.title = a.replace('\n', " ");
-                m.artist = b.replace('\n', " ");
+            let mut fields = info.split('\t');
+            m.title = fields.next().unwrap_or_default().replace('\n', " ");
+            m.artist = fields.next().unwrap_or_default().replace('\n', " ");
+            let length = crate::media::duration(fields.next().unwrap_or_default());
+            m.art = fields.next().unwrap_or_default().into();
+            m.track = fields.next().unwrap_or_default().into();
+            if let Some(len) = length {
+                if let Ok(pos) = get("playerctl", &["-p", &m.id, "position"]).parse::<f64>() {
+                    if pos.is_finite() && pos >= 0. {
+                        m.timing = Some((pos.min(len), len))
+                    }
+                }
             }
+        }
+        if m.art != last_art {
+            last_art = m.art.clone();
+            let _ = out.send(Event::Art(crate::media::load(&last_art)));
         }
         m.volume = if get("pactl", &["get-sink-mute", "@DEFAULT_SINK@"]).ends_with("yes") {
             "Senyap".into()
@@ -110,27 +155,13 @@ pub fn start(tx: Sender<Event>) -> Option<std::process::Child> {
         .stdout(Stdio::piped())
         .spawn()
     {
-        let mut fields = Vec::new();
-        let mut reading = false;
         let stream = child.stdout.take().unwrap();
         thread::spawn(move || {
+            let mut parser = NoticeParser::default();
             for line in BufReader::new(stream).lines().map_while(Result::ok) {
-                if !line.starts_with(' ') {
-                    reading = line.starts_with("method call") && line.contains("member=Notify");
-                    fields.clear();
-                }
-                if reading {
-                    if let Some(s) = line.trim().strip_prefix("string ") {
-                        fields.push(s.trim_matches('"').chars().take(140).collect::<String>());
-                        if fields.len() == 3 {
-                            reading = false;
-                            if tx
-                                .send(Event::Notice(fields[0].clone(), fields[2].clone()))
-                                .is_err()
-                            {
-                                break;
-                            }
-                        }
+                if let Some(n) = parser.feed(&line) {
+                    if tx.send(Event::Notice(n)).is_err() {
+                        break;
                     }
                 }
             }
@@ -233,4 +264,68 @@ fn battery_reading() {
     fs::write(bat.join("scope"), "Device").unwrap();
     assert_eq!(system_battery(&root), None);
     fs::remove_dir_all(root).unwrap();
+}
+
+// dbus-monitor prints embedded line breaks literally. Stop at the fourth
+// string (body), before the actions and hints arrays.
+#[derive(Default)]
+struct NoticeParser {
+    reading: bool,
+    continuation: bool,
+    fields: Vec<String>,
+}
+impl NoticeParser {
+    fn feed(&mut self, line: &str) -> Option<crate::notifications::Note> {
+        if line.starts_with("method call") {
+            self.reading = line.contains("member=Notify");
+            self.continuation = false;
+            self.fields.clear();
+            return None;
+        }
+        if !self.reading {
+            return None;
+        }
+        let value = if self.continuation {
+            line
+        } else {
+            let value = line.trim_start().strip_prefix("string \"")?;
+            self.fields.push(String::new());
+            value
+        };
+        let field = self.fields.last_mut()?;
+        if self.continuation && field.len() < 4096 {
+            field.push(' ')
+        }
+        self.continuation = !value.ends_with('"');
+        field.extend(
+            value
+                .strip_suffix('"')
+                .unwrap_or(value)
+                .chars()
+                .take(1024usize.saturating_sub(field.chars().count())),
+        );
+        if self.fields.len() != 4 || self.continuation {
+            return None;
+        }
+        self.reading = false;
+        let f = &self.fields;
+        Some(crate::notifications::Note::new(&f[0], &f[1], &f[2], &f[3]))
+    }
+}
+#[test]
+fn multiline_notice() {
+    let mut parser = NoticeParser::default();
+    for line in [
+        "method call member=Notify",
+        "   string \"App\"",
+        "   uint32 0",
+        "   string \"\"",
+        "   string \"Hello\"",
+        "   string \"first",
+    ] {
+        assert!(parser.feed(line).is_none())
+    }
+    assert_eq!(parser.feed("second\"").unwrap().title, "Hello");
+    assert_eq!(parser.fields[3], "first second");
+    assert!(parser.feed("   string \"action\"").is_none());
 }
